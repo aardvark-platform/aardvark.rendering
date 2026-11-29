@@ -294,6 +294,45 @@ module TextureCompression =
             testMirrorCopy (CompressionMode.BC4 false) "data/spiral.png" region
 
 
+        let private encodeBC5Channels signed channels (size : V2i) extra fill =
+            let context = $"signed={signed}, channels={channels}, size={size}, extra={extra}, fill={fill}"
+            let source = Array.create (size.X * size.Y * channels + 32) 0xCDuy
+            for y in 0 .. size.Y - 1 do
+                for x in 0 .. size.X - 1 do
+                    for c in 0 .. channels - 1 do
+                        let value =
+                            if c = 0 then (31 * x + 67 * y + 5) % 255
+                            elif c = 1 then (73 * x + 19 * y + 151) % 255
+                            else (41 * x + 29 * y + 59 * c + extra) % 256
+                        // Signed BC5 consumes int8 bit patterns from the same byte-addressed storage.
+                        let value = if signed && c < 2 then (value - 127) &&& 255 else value
+                        source.[16 + (y * size.X + x) * channels + c] <- byte value
+            let before = Array.copy source
+            let blocks = ((size.X + 3) / 4) * ((size.Y + 3) / 4)
+            let destination = Array.create (blocks * 16 + 32) 0xCDuy
+            Array.fill destination 16 (blocks * 16) fill
+            let info = VolumeInfo(16L, V3l(size.X, size.Y, channels), V3l(channels, size.X * channels, 1))
+            source |> NativePtr.pinArr (fun src ->
+                destination |> NativePtr.pinArr (fun dst ->
+                    BlockCompression.encode (CompressionMode.BC5 signed) src.Address info (dst.Address + 16n)
+                )
+            )
+            Expect.equal source before (context + ": source and guards unchanged")
+            for i in 0 .. 15 do
+                Expect.equal destination.[i] 0xCDuy (context + $": destination prefix {i}")
+                Expect.equal destination.[16 + blocks * 16 + i] 0xCDuy (context + $": destination suffix {i}")
+            destination.[16 .. 16 + blocks * 16 - 1]
+
+        let bc5SourceChannels() =
+            for signed in [false; true] do
+                for size in [V2i(4, 4); V2i(3, 2); V2i(7, 5)] do
+                    for fill in [0uy; 0xA5uy] do
+                        let expected = encodeBC5Channels signed 4 size 0 fill
+                        for channels in [2; 3; 4] do
+                            for extra in [0; 97] do
+                                let actual = encodeBC5Channels signed channels size extra fill
+                                Expect.equal actual expected $"signed={signed}, channels={channels}, size={size}, extra={extra}, fill={fill}: only the first two channels affect encoding"
+
         let encodeBC5u() =
             testCompressionUnsigned (CompressionMode.BC5 false) "data/spiral.png" 48.3 0.98
 
@@ -664,6 +703,8 @@ module TextureCompression =
             "BC4 mirror copy 21px", Cases.mirrorCopyBC4 21
             "BC4 mirror copy 22px", Cases.mirrorCopyBC4 22
             "BC4 mirror copy 23px", Cases.mirrorCopyBC4 23
+
+            "BC5 source channel compatibility", Cases.bc5SourceChannels
 
             "BC5u encode",          Cases.encodeBC5u
             "BC5s encode",          Cases.encodeBC5s

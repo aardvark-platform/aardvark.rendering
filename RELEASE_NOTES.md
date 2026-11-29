@@ -1,3 +1,5 @@
+- Fixed BC5 encoding assertions incorrectly rejecting valid two- and three-channel sources in Debug builds.
+
 ### 5.6.14
 - [GL] `LodRendererStats.converged` is now cleared with the input change itself; in 5.6.13 it could stay true for a few milliseconds after a camera change.
 
