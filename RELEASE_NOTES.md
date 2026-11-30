@@ -1,3 +1,5 @@
+- Reduced temporary allocations during host-side BC4, BC5 and BC3 alpha encoding without changing encoded bytes.
+
 ### 5.6.14
 - [GL] `LodRendererStats.converged` is now cleared with the input change itself; in 5.6.13 it could stay true for a few milliseconds after a camera change.
 
