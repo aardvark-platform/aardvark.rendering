@@ -261,32 +261,31 @@ module SgPrimitives =
 
     module private Cone =
         let private create (tess : int) =
-            
-            let indices = System.Collections.Generic.List<int>()
-            let positions = System.Collections.Generic.List<V3d>()
-            let normals = System.Collections.Generic.List<V3d>()
-
-            let icb = 0
-            let ict = 1
+            let indexCount = if tess > 0 then Checked.(*) 6 tess else 0
+            let vertexCount = if tess > 0 then Checked.(+) (Checked.(*) 4 tess) 1 else 1
+            let indices = Array.zeroCreate<int> indexCount
+            let positions = Array.zeroCreate<V3f> vertexCount
+            let normals = Array.zeroCreate<V3f> vertexCount
 
             let step = Constant.PiTimesTwo / float tess
 
             // bottom cap
-            positions.Add V3d.Zero
-            normals.Add -V3d.OOI
+            positions.[0] <- V3f V3d.Zero
+            normals.[0] <- V3f (-V3d.OOI)
             let mutable phi = 0.0
-            let offset = positions.Count
-            let center = offset - 1
-            let mutable last = positions.Count + tess - 1
+            let mutable last = tess
             for i in 0 .. tess - 1 do
-                let i = offset + i
+                let vertex = i + 1
                 let p = V3d(cos phi, sin phi, 0.0)
-                positions.Add p
-                normals.Add -V3d.OOI
-                indices.Add i; indices.Add last; indices.Add center
-                last <- i
+                positions.[vertex] <- V3f p
+                normals.[vertex] <- V3f (-V3d.OOI)
+                let index = 3 * i
+                indices.[index] <- vertex
+                indices.[index + 1] <- last
+                indices.[index + 2] <- 0
+                last <- vertex
                 phi <- phi + step
-                
+
             // side faces
             for i in 0 .. tess - 1 do
                 let a0 = phi
@@ -294,41 +293,29 @@ module SgPrimitives =
                 let p0 = V3d(cos a0, sin a0, 0.0)
                 let p1 = V3d(cos a1, sin a1, 0.0)
                 let p2 = V3d.OOI
-
-                // p0 - p2 = (cos p0, sin p0, -1)
-                // p1 - p2 = (cos p1, sin p1, -1)
-
-
-                // sin p1 * cos (-p0) + cos p1 * sin (-p0) = sin(p1 - p0)
-
-                // (sin p1 - sin p0, cos p0 - cos p1, cos p0 * sin p1 - cos p1 * sin p0)
-
-
-
                 let n0 = V3d(sin a1 - sin a0, cos a0 - cos a1, sin (a1 - a0)) |> Vec.normalize
-                indices.Add positions.Count; positions.Add p0; normals.Add n0
-                indices.Add positions.Count; positions.Add p1; normals.Add n0
-                indices.Add positions.Count; positions.Add p2; normals.Add n0
-
+                let vertex = 1 + tess + 3 * i
+                let index = 3 * tess + 3 * i
+                indices.[index] <- vertex
+                indices.[index + 1] <- vertex + 1
+                indices.[index + 2] <- vertex + 2
+                positions.[vertex] <- V3f p0
+                positions.[vertex + 1] <- V3f p1
+                positions.[vertex + 2] <- V3f p2
+                normals.[vertex] <- V3f n0
+                normals.[vertex + 1] <- V3f n0
+                normals.[vertex + 2] <- V3f n0
                 phi <- a1
 
-            let indices = indices.ToArray()
-            let positions = positions.MapToArray(fun v -> V3f v)
-            let normals = normals.MapToArray(fun v -> V3f v)
-
-
-            let geometry = 
-                IndexedGeometry(
-                    Mode = IndexedGeometryMode.TriangleList,
-                    IndexArray = indices,
-                    IndexedAttributes =
-                        SymDict.ofList [
-                            DefaultSemantic.Positions, positions :> Array
-                            DefaultSemantic.Normals, normals :> Array
-                        ]
-                )
-
-            geometry
+            IndexedGeometry(
+                Mode = IndexedGeometryMode.TriangleList,
+                IndexArray = indices,
+                IndexedAttributes =
+                    SymDict.ofList [
+                        DefaultSemantic.Positions, positions :> Array
+                        DefaultSemantic.Normals, normals :> Array
+                    ]
+            )
 
         let private cacheg = Dict<int, IndexedGeometry>()
         let private cache = Dict<int, ISg>()
