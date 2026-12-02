@@ -298,18 +298,19 @@ module BlockCompression =
                     bk.Normalize()
                 bk
 
-            let computePrincipleAxis (center : V3f) (values : V3f[]) =
+            let computePrincipleAxis (center : V3f) (input : NativeVolume<uint8>) =
                 let mutable cov = SymM33f()
-                for i = 0 to values.Length - 1 do
-                    let v = values.[i] - center
-                    cov.M00 <- cov.M00 + v.X * v.X
-                    cov.M01 <- cov.M01 + v.X * v.Y
-                    cov.M02 <- cov.M02 + v.X * v.Z
+                for y = 0 to int input.SY - 1 do
+                    for x = 0 to int input.SX - 1 do
+                        let v = V3f(float32 input.[x, y, 0], float32 input.[x, y, 1], float32 input.[x, y, 2]) - center
+                        cov.M00 <- cov.M00 + v.X * v.X
+                        cov.M01 <- cov.M01 + v.X * v.Y
+                        cov.M02 <- cov.M02 + v.X * v.Z
 
-                    cov.M11 <- cov.M11 + v.Y * v.Y
-                    cov.M12 <- cov.M12 + v.Y * v.Z
+                        cov.M11 <- cov.M11 + v.Y * v.Y
+                        cov.M12 <- cov.M12 + v.Y * v.Z
 
-                    cov.M22 <- cov.M22 + v.Z * v.Z
+                        cov.M22 <- cov.M22 + v.Z * v.Z
 
                 powerIteration &cov
 
@@ -323,25 +324,23 @@ module BlockCompression =
                     R5G6B5(input.GetC3b(w - 1, h - 1))
 
                 else
-                    let values =
-                        Array.init n (fun i ->
-                            let x = i % w
-                            let y = i / w
-                            V3f(float32 input.[x, y, 0], float32 input.[x, y, 1], float32 input.[x, y, 2])
-                        )
+                    let mutable center = V3f.Zero
+                    for y = 0 to h - 1 do
+                        for x = 0 to w - 1 do
+                            center <- center + V3f(float32 input.[x, y, 0], float32 input.[x, y, 1], float32 input.[x, y, 2])
+                    let center = center / float32 n
 
-                    let center =
-                        Array.sum values / float32 values.Length
-
-                    let u = values |> computePrincipleAxis center
+                    let u = input |> computePrincipleAxis center
 
                     let mutable ta = infinityf
                     let mutable tb = -infinityf
 
-                    for i = 0 to n - 1 do
-                        let d = Vec.dot u values.[i]
-                        if d < ta then ta <- d
-                        if d > tb then tb <- d
+                    for y = 0 to h - 1 do
+                        for x = 0 to w - 1 do
+                            let value = V3f(float32 input.[x, y, 0], float32 input.[x, y, 1], float32 input.[x, y, 2])
+                            let d = Vec.dot u value
+                            if d < ta then ta <- d
+                            if d > tb then tb <- d
 
                     let tc = Vec.dot center u
                     let a = center + (ta - tc) * u
