@@ -1,3 +1,5 @@
+- Corrected R16f pixel-size metadata to 16 bits (two bytes), fixing size reports and derived texture-memory estimates without changing texture storage.
+
 ### 5.6.14
 - [GL] `LodRendererStats.converged` is now cleared with the input change itself; in 5.6.13 it could stay true for a few milliseconds after a camera change.
 
