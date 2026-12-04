@@ -102,6 +102,7 @@
     <Compile Include="Tests\Other\AdaptiveResourceTest.fs" />
     <Compile Include="Tests\Other\InputTests.fs" />
     <Compile Include="Tests\Other\ContextCreation.fs" />
+    <Compile Include="Tests\Other\ContextFlags.fs" />
     <Compile Include="Tests\Other\StatsBench.fs" />
     <Compile Include="Tests\Other\VulkanWrapper.fs" />
     <Compile Include="Tests\Other\StructuralComparerTests.fs" />
