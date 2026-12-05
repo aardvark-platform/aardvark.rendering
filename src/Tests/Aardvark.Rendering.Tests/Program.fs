@@ -95,6 +95,7 @@ let tests (targets: TestTarget list) =
             Other.AdaptiveResource.tests
             Other.Input.tests
             Other.ContextCreation.tests
+            Other.ContextFlags.tests
             Other.VulkanWrapper.tests
             Other.IDictionaryStructuralComparer.tests
         ]

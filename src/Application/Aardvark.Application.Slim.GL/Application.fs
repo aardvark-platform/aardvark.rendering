@@ -453,7 +453,7 @@ module private OpenGL =
                 glfw.WindowHint(WindowHintBool.DoubleBuffer, true)
                 glfw.WindowHint(WindowHintBool.Stereo, cfg.stereo)
                 glfw.WindowHint(WindowHintBool.OpenGLDebugContext, debug.DebugOutput.IsSome && supportsDebugContext)
-                glfw.WindowHint(WindowHintBool.ContextNoError, disableErrorChecks && supportsNoError)
+                glfw.WindowHint(WindowHintBool.ContextNoError, disableErrorChecks && supportsNoError && RuntimeConfig.AllowNoErrorContext)
                 glfw.WindowHint(WindowHintBool.SrgbCapable, false)
                 if RuntimeInformation.IsOSPlatform(OSPlatform.OSX) then
                     glfw.WindowHint(WindowHintBool.CocoaRetinaFramebuffer, cfg.physicalSize)

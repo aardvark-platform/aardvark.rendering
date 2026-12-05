@@ -106,6 +106,15 @@ module RuntimeConfig =
     /// </summary>
     let mutable AllowConcurrentResourceAccess = false
 
+    /// <summary>
+    /// Determines whether a context is created as a no-error context (KHR_no_error) where the driver supports it and
+    /// error checks are disabled (ErrorFlagCheck.Disabled). Such a context is created with reset notification
+    /// (LOSE_CONTEXT_ON_RESET) too, but KHR_no_error leaves undefined whether a reset is reported in it. Set to false
+    /// to have GetGraphicsResetStatus report a lost context. Respected by Aardvark.Application.Slim.GL.
+    /// Default is true.
+    /// </summary>
+    let mutable AllowNoErrorContext = true
+
 
 /// Reporting modes for OpenGL errors.
 type ErrorFlagCheck =
