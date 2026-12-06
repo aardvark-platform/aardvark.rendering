@@ -97,6 +97,7 @@ let tests (targets: TestTarget list) =
             Other.ContextCreation.tests
             Other.ContextFlags.tests
             Other.VulkanWrapper.tests
+            Other.DeviceDisposal.tests
             Other.IDictionaryStructuralComparer.tests
         ]
     ]

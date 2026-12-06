@@ -105,6 +105,7 @@
     <Compile Include="Tests\Other\ContextFlags.fs" />
     <Compile Include="Tests\Other\StatsBench.fs" />
     <Compile Include="Tests\Other\VulkanWrapper.fs" />
+    <Compile Include="Tests\Other\DeviceDisposal.fs" />
     <Compile Include="Tests\Other\StructuralComparerTests.fs" />
     <Compile Include="Program.fs" />
     <None Include="paket.references" />
