@@ -457,13 +457,13 @@ module MemoryManager =
                 manager.Free prefix
                 balanced manager allocations 1 context
 
-    module private Reallocation =
+    module private Requests =
         type private Handle = Live | Empty | Freed | Zeroed
 
         [<System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)>]
         let private throwAllocator (error : exn) = raise error
 
-        let private withAllocator chunked aligned capacity onCall action =
+        let private withAllocator chunked allocationAligned aligned capacity onCall action =
             let calls = Array.zeroCreate<int> 4
             let mark index = calls.[index] <- calls.[index] + 1; onCall index
             let source = Memory.array<byte>
@@ -483,21 +483,21 @@ module MemoryManager =
             if chunked then
                 use manager = new ChunkedMemoryManager<byte[]>(memory, capacity)
                 action
-                    { Alloc = fun align size -> manager.Alloc(align, size)
+                    { Alloc = fun align size -> if allocationAligned then manager.Alloc(align, size) else manager.Alloc(size)
                       Realloc = fun block align size -> if aligned then manager.Realloc(block, align, size) else manager.Realloc(block, size)
                       Free = manager.Free
                       Use = fun block callback -> manager.Use(block, callback)
                       Capacity = fun () -> manager.Capactiy }
-                    counts
+                    counts (box manager)
             else
                 use manager = new MemoryManager<byte[]>(memory, capacity)
                 action
-                    { Alloc = fun align size -> manager.Alloc(align, size)
+                    { Alloc = fun align size -> if allocationAligned then manager.Alloc(align, size) else manager.Alloc(size)
                       Realloc = fun block align size -> if aligned then manager.Realloc(block, align, size) else manager.Realloc(block, size)
                       Free = manager.Free
                       Use = fun block callback -> manager.Use(block, callback)
                       Capacity = fun () -> manager.Capactiy }
-                    counts
+                    counts (box manager)
 
         let private same expected actual context =
             Expect.isTrue (Object.ReferenceEquals(expected, actual)) context
@@ -547,7 +547,7 @@ module MemoryManager =
                         for handle in handles do
                             for size in [-1n; -4n; -17n; nativeint Int32.MinValue; IntPtr.MinValue] |> List.distinct do
                                 let context = $"chunked={chunked}, aligned overload={aligned}, alignment={alignment}, handle={handle}, size={size}"
-                                withAllocator chunked aligned 64n ignore (fun allocator counts ->
+                                withAllocator chunked true aligned 64n ignore (fun allocator counts _ ->
                                     let prefix = allocator.Alloc 1n 8n
                                     let block = allocator.Alloc alignment (if handle = Empty then 0n else 4n)
                                     let suffix = allocator.Alloc 1n 8n
@@ -587,7 +587,7 @@ module MemoryManager =
                     for alignment in [1n; 3n; 8n; 32n] do
                         for size in [4n; 17n; 32n] do
                             let context = $"chunked={chunked}, aligned overload={aligned}, alignment={alignment}, initial size={size}"
-                            withAllocator chunked aligned 256n ignore (fun allocator counts ->
+                            withAllocator chunked true aligned 256n ignore (fun allocator counts _ ->
                                 let prefix = allocator.Alloc 1n alignment
                                 let block = allocator.Alloc alignment size
                                 let holeSize = size + 8n
@@ -634,7 +634,7 @@ module MemoryManager =
                     let context = $"aligned overload={aligned}, copy/realloc callback={callback}"
                     let expected = ApplicationException(context)
                     let mutable armed = false
-                    withAllocator false aligned 64n (fun index -> if armed && index = callback then throwAllocator expected) (fun allocator _ ->
+                    withAllocator false true aligned 64n (fun index -> if armed && index = callback then throwAllocator expected) (fun allocator _ _ ->
                         let block = allocator.Alloc 1n 4n
                         allocator.Alloc 1n 8n |> ignore
                         armed <- true
@@ -644,7 +644,7 @@ module MemoryManager =
                             same expected error (context + ": original callback error")
                             Expect.stringContains error.StackTrace "throwAllocator" (context + ": original throw site")
                         | None -> failtest (context + ": callback failure was lost"))
-                withAllocator true aligned 64n ignore (fun allocator counts ->
+                withAllocator true true aligned 64n ignore (fun allocator counts _ ->
                     let block = allocator.Alloc 1n 4n
                     let suffix = allocator.Alloc 1n 8n
                     let unchanged, callbacks = neighborhood [| block; suffix |], counts()
@@ -654,6 +654,120 @@ module MemoryManager =
                     | None -> failtest "Blocked chunked growth must retain its existing failure"
                     for check in unchanged do check "Blocked chunked growth"
                     Expect.equal (counts()) callbacks "Blocked chunked growth does not call the allocator")
+
+        let private roots (manager : obj) =
+            let fields =
+                manager.GetType().GetFields(BindingFlags.Instance ||| BindingFlags.Public ||| BindingFlags.NonPublic)
+                |> Array.filter (fun field -> field.FieldType = typeof<Block<byte[]>>)
+            Expect.isGreaterThan fields.Length 0 "Manager exposes its existing block roots"
+            fields |> Array.map (fun field ->
+                let block = field.GetValue(manager) :?> Block<byte[]>
+                let state = snapshot block
+                fun context ->
+                    same block (field.GetValue manager) (context + ": root identity " + field.Name)
+                    state (context + ": root " + field.Name))
+
+        let private negativeAlloc populated =
+            let failures = ResizeArray<string>()
+            for chunked in [false; true] do
+                for aligned in [false; true] do
+                    for alignment in (if aligned then [0n; 1n; 3n; 8n] else [1n]) do
+                        for size in [-1n; -4n; -17n; nativeint Int32.MinValue; IntPtr.MinValue] |> List.distinct do
+                            let context = $"chunked={chunked}, aligned overload={aligned}, alignment={alignment}, populated={populated}, size={size}"
+                            withAllocator chunked aligned true 64n ignore (fun allocator counts manager ->
+                                let zero = allocator.Alloc 1n 0n
+                                let live =
+                                    if populated then
+                                        let prefix = allocator.Alloc 1n 8n
+                                        let hole = allocator.Alloc 1n 8n
+                                        let suffix = allocator.Alloc 1n 8n
+                                        let tail = allocator.Alloc 1n 8n
+                                        allocator.Free hole
+                                        [|prefix; suffix; tail|]
+                                    else
+                                        [||]
+                                for i, block in Array.indexed live do fill allocator block (byte (0xA1 + i))
+                                let unchanged = Array.append (roots manager) (neighborhood (Array.append [|zero|] live))
+                                let capacity, callbacks = allocator.Capacity(), counts()
+                                let error = try allocator.Alloc alignment size |> ignore; None with error -> Some error
+                                collect failures (context + ": rejection") (fun () ->
+                                    match error with
+                                    | Some (:? ArgumentOutOfRangeException as error) ->
+                                        Expect.equal error.ParamName "size" "Negative size parameter"
+                                        Expect.isTrue (error.Message.StartsWith("The size must not be negative.", StringComparison.Ordinal)) "Same negative-size convention as Realloc"
+                                    | _ -> failtestf "Expected ArgumentOutOfRangeException(size), got %A" error)
+                                collect failures (context + ": unchanged") (fun () ->
+                                    Expect.equal (allocator.Capacity()) capacity "Capacity after rejection"
+                                    Expect.equal (counts()) callbacks "No backing callback after rejection"
+                                    for check in unchanged do check context)
+                                // Backing callbacks and reads/writes are bounded even when the original
+                                // implementation accepts extreme negatives and corrupts its free list.
+                                collect failures (context + ": subsequent allocations") (fun () ->
+                                    let requests = [|1n, 8n; 3n, 5n; 8n, 17n|]
+                                    let fresh = requests |> Array.map (fun (align, size) -> allocator.Alloc align size)
+                                    let blocks = Array.append live fresh
+                                    for i in 0 .. blocks.Length - 1 do
+                                        for j in i + 1 .. blocks.Length - 1 do
+                                            let a, b = blocks.[i], blocks.[j]
+                                            if Object.ReferenceEquals(a.Memory.Value, b.Memory.Value) then
+                                                Expect.isTrue (a.Offset + a.Size <= b.Offset || b.Offset + b.Size <= a.Offset)
+                                                    $"{context}, blocks={i}/{j}: non-overlapping live ranges"
+                                    for i, block in Array.indexed fresh do
+                                        let align, size = requests.[i]
+                                        Expect.equal block.Size size $"{context}, allocation={i}: size"
+                                        Expect.equal (block.Offset % (if aligned then align else 1n)) 0n
+                                            $"{context}, allocation={i}: alignment"
+                                        fill allocator block (byte (0xD1 + i))
+                                        Expect.equal (read allocator block) (Array.create (int block.Size) (byte (0xD1 + i)))
+                                            $"{context}, allocation={i}: usable payload"
+                                    for i, block in Array.indexed live do
+                                        Expect.equal (read allocator block) (Array.create 8 (byte (0xA1 + i)))
+                                            $"{context}, original block={i}: intact live payload"
+                                    for block in fresh do allocator.Free block
+                                    for block in live do allocator.Free block
+                                    let again = allocator.Alloc 8n 64n
+                                    fill allocator again 0xE5uy
+                                    Expect.equal (read allocator again) (Array.create 64 0xE5uy) (context + ": complete range remains reusable")
+                                    allocator.Free again))
+            Expect.isEmpty failures (String.concat "\n" failures)
+
+        let negativeAllocFresh() = negativeAlloc false
+        let negativeAllocPopulated() = negativeAlloc true
+
+        let validAllocations() =
+            for chunked in [false; true] do
+                for aligned in [false; true] do
+                    withAllocator chunked aligned true 64n ignore (fun allocator counts _ ->
+                        let callbacks, capacity = counts(), allocator.Capacity()
+                        let first = allocator.Alloc 1n 0n
+                        for alignment in [0n; -3n; 1n; 3n; 8n] do
+                            let zero = allocator.Alloc alignment 0n
+                            Expect.equal (zero.Offset, zero.Size, zero.IsFree) (0n, 0n, true) $"chunked={chunked}, aligned={aligned}, alignment={alignment}: existing zero handle"
+                            Expect.equal (Object.ReferenceEquals(first, zero)) chunked "Existing zero-handle identity policy"
+                            allocator.Free zero
+                        Expect.equal (counts()) callbacks "Zero allocation/free does not call backing storage"
+                        Expect.equal (allocator.Capacity()) capacity "Zero requests preserve capacity")
+                    for alignment in [1n; 3n; 8n; 32n] do
+                        for size in [1n; 7n; 64n; 97n; 1024n] do
+                            let context = $"chunked={chunked}, aligned overload={aligned}, alignment={alignment}, size={size}"
+                            withAllocator chunked aligned true 64n ignore (fun allocator _ _ ->
+                                let prefix = allocator.Alloc 1n 3n
+                                fill allocator prefix 0xA1uy
+                                let block = allocator.Alloc alignment size
+                                Expect.equal block.Size size (context + ": requested size")
+                                Expect.equal (block.Offset % (if aligned then alignment else 1n)) 0n (context + ": alignment")
+                                if Object.ReferenceEquals(prefix.Memory.Value, block.Memory.Value) then
+                                    Expect.isLessThanOrEqual (prefix.Offset + prefix.Size) block.Offset (context + ": no overlap")
+                                fill allocator block 0xD4uy
+                                Expect.equal (read allocator block) (Array.create (int size) 0xD4uy) (context + ": payload")
+                                Expect.equal (read allocator prefix) (Array.create 3 0xA1uy) (context + ": guard")
+                                allocator.Free block
+                                let reused = allocator.Alloc alignment size
+                                fill allocator reused 0xE5uy
+                                Expect.equal (read allocator reused) (Array.create (int size) 0xE5uy) (context + ": allocation after free")
+                                Expect.equal (read allocator prefix) (Array.create 3 0xA1uy) (context + ": guard after reuse")
+                                allocator.Free reused
+                                allocator.Free prefix)
 
     let tests (target: TestTarget) =
         [
@@ -669,9 +783,13 @@ module MemoryManager =
             "Chunked sequential duplicate frees retain the fast path",     Cases.sequentialDuplicateFrees
             "Chunked concurrent distinct frees coalesce and retire once",  Cases.concurrentDistinctFrees
 
-            "Reallocation.Negative live sizes preserve owners",    Reallocation.negativeLive
-            "Reallocation.Negative inactive sizes preserve state", Reallocation.negativeInactive
-            "Reallocation.Successful resizes retain behavior",     Reallocation.successfulResizes
-            "Reallocation.Valid failures retain their errors",     Reallocation.failurePropagation
+            "Allocation.Negative fresh sizes preserve state",     Requests.negativeAllocFresh
+            "Allocation.Negative populated sizes preserve state", Requests.negativeAllocPopulated
+            "Allocation.Zero and positive sizes retain behavior", Requests.validAllocations
+
+            "Reallocation.Negative live sizes preserve owners",    Requests.negativeLive
+            "Reallocation.Negative inactive sizes preserve state", Requests.negativeInactive
+            "Reallocation.Successful resizes retain behavior",     Requests.successfulResizes
+            "Reallocation.Valid failures retain their errors",     Requests.failurePropagation
         ]
         |> prepareCasesCpu "MemoryManager" target
