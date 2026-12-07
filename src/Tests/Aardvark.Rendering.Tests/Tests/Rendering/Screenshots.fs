@@ -242,7 +242,7 @@ module Screenshots =
                     with error -> errors.Add(context + ": " + error.Message)
             Expect.isEmpty errors (String.concat "\n" errors)
 
-        let setupFailures _ = failures ["depth"; "compile clear"; "framebuffer"]
+        let setupFailures _ = failures ["color"; "depth"; "compile clear"; "framebuffer"]
         let executionFailures _ = failures ["clear run"; "caller run"; "texture"; "resolve"; "download"]
 
         let disposalFailures _ =
