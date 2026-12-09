@@ -190,10 +190,17 @@ module List =
             | [l;r] ->
                 Task.map2 (fun l r -> [l;r]) (mapping l) (mapping r)
 
-            | h :: t ->
-                let h = mapping h
-                let t = mapT mapping t
-                Task.map2 (fun a b -> a::b) h t
+            | _ ->
+                // The recursive call handles only the final pair.
+                let heads = Array.zeroCreate<Task<'b>> (List.length l - 2)
+                let mutable remaining = l
+                for i in 0 .. heads.Length - 1 do
+                    heads.[i] <- mapping remaining.Head
+                    remaining <- remaining.Tail
+                let mutable result = mapT mapping remaining
+                for i in heads.Length - 1 .. -1 .. 0 do
+                    result <- Task.map2 (fun a b -> a :: b) heads.[i] result
+                result
 
     let rec collectT (mapping : 'a -> Task<list<'b>>) (l : list<'a>) : Task<list<'b>> =
         match l with
@@ -206,10 +213,17 @@ module List =
             | [l;r] ->
                 Task.map2 (@) (mapping l) (mapping r)
 
-            | h :: t ->
-                let t = collectT mapping t
-                let h = mapping h
-                Task.map2 (fun a b -> a @ b) h t
+            | _ ->
+                let heads = Array.zeroCreate<'a> (List.length l - 2)
+                let mutable remaining = l
+                for i in 0 .. heads.Length - 1 do
+                    heads.[i] <- remaining.Head
+                    remaining <- remaining.Tail
+                let mutable result = collectT mapping remaining
+                for i in heads.Length - 1 .. -1 .. 0 do
+                    let h = mapping heads.[i]
+                    result <- Task.map2 (fun a b -> a @ b) h result
+                result
 
     let rec chooseT (mapping : 'a -> Task<Option<'b>>) (l : list<'a>) : Task<list<'b>> =
         match l with
@@ -228,16 +242,21 @@ module List =
 
                 Task.map2 concat (mapping l) (mapping r)
 
-            | h :: t ->
-                let t = chooseT mapping t
-                let h = mapping h
-
-                let prepend (h : Option<'b>) (t : list<'b>) =
-                    match h with
-                        | Some h -> h :: t
-                        | None -> t
-
-                Task.map2 prepend h t
+            | _ ->
+                let heads = Array.zeroCreate<'a> (List.length l - 2)
+                let mutable remaining = l
+                for i in 0 .. heads.Length - 1 do
+                    heads.[i] <- remaining.Head
+                    remaining <- remaining.Tail
+                let mutable result = chooseT mapping remaining
+                for i in heads.Length - 1 .. -1 .. 0 do
+                    let h = mapping heads.[i]
+                    let prepend (h : Option<'b>) (t : list<'b>) =
+                        match h with
+                            | Some h -> h :: t
+                            | None -> t
+                    result <- Task.map2 prepend h result
+                result
 
     let rec filterT (mapping : 'a -> Task<bool>) (l : list<'a>) : Task<list<'a>> =
         chooseT (fun v -> mapping v |> Task.map (function true -> Some v | _ -> None)) l
