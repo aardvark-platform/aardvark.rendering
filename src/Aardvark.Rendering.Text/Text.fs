@@ -27,10 +27,12 @@ module ConcreteShape =
         static member ToM33d(v : M33d) : M33d = v
         static member ToM33d(v : M23d) : M33d = M33d.op_Explicit v
         static member ToM33d(v : Trafo2d) : M33d = v.Forward
-        static member ToM33d(v : M44d) : M33d = v.UpperLeftM33()
+        /// Converts the z=0 plane using the X/Y/W rows and columns.
+        static member ToM33d(v : M44d) : M33d = M33d.FromRows(v.R0.XYW, v.R1.XYW, v.R3.XYW)
         static member ToM33d(v : M33f) : M33d = M33d.op_Explicit v
         static member ToM33d(v : M23f) : M33d = M33d.op_Explicit v
-        static member ToM33d(v : M44f) : M33d = M33d.op_Explicit v
+        /// Converts the z=0 plane using the X/Y/W rows and columns, widening to double.
+        static member ToM33d(v : M44f) : M33d = M33d.FromRows(V3d(v.R0.XYW), V3d(v.R1.XYW), V3d(v.R3.XYW))
 
     let inline private conv (d : ^d) (a : ^a) =
         ((^d or ^a) : (static member ToM33d : ^a -> M33d) (a))
