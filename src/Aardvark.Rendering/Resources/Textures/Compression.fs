@@ -351,18 +351,17 @@ module BlockCompression =
                     R5G6B5(b |> clamp 0.0f 255.0f)
 
             let computePalette (c0 : R5G6B5) (c1 : R5G6B5) =
+                // Interpolate quantized channels before expanding to RGB8.
                 if c0.ToUint16() > c1.ToUint16() then
-                    [| c0; c1
-                       R5G6B5.Lerp(c0, c1, 1.0f / 3.0f)
-                       R5G6B5.Lerp(c0, c1, 2.0f / 3.0f) |]
-
+                    struct (c0.ToC3b(), c1.ToC3b(),
+                            R5G6B5.Lerp(c0, c1, 1.0f / 3.0f).ToC3b(),
+                            ValueSome (R5G6B5.Lerp(c0, c1, 2.0f / 3.0f).ToC3b()))
                 else
-                    [| c0; c1
-                       R5G6B5.Lerp(c0, c1, 0.5f) |]
+                    struct (c0.ToC3b(), c1.ToC3b(),
+                            R5G6B5.Lerp(c0, c1, 0.5f).ToC3b(), ValueNone)
 
-            let computeIndices (palette : R5G6B5[]) (values : NativeVolume<uint8>) =
+            let computeIndices (struct (c0, c1, c2, c3) : struct (C3b * C3b * C3b * voption<C3b>)) (values : NativeVolume<uint8>) =
                 let mutable indices = Matrix<int>(values.Size.XY)
-                let palette = palette |> Array.map R5G6B5.ToC3b
 
                 for y = 0 to int values.SY - 1 do
                     for x = 0 to int values.SX - 1 do
@@ -372,7 +371,20 @@ module BlockCompression =
                             indices.[x, y] <- 3
 
                         else
-                            let index = palette |> Array.minIndexBy (C3b.distanceSquared value.RGB)
+                            let rgb = value.RGB
+                            let mutable index = 0
+                            let mutable distance = C3b.distanceSquared rgb c0
+                            let d1 = C3b.distanceSquared rgb c1
+                            if d1 < distance then
+                                distance <- d1
+                                index <- 1
+                            let d2 = C3b.distanceSquared rgb c2
+                            if d2 < distance then
+                                distance <- d2
+                                index <- 2
+                            match c3 with
+                            | ValueSome color when C3b.distanceSquared rgb color < distance -> index <- 3
+                            | _ -> ()
                             indices.[x, y] <- index
 
                 indices
