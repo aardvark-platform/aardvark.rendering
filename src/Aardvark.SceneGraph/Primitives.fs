@@ -155,95 +155,87 @@ module SgPrimitives =
                 sgs.GetOrAdd(level, fun level -> lazy (Sg.ofIndexedGeometry <| get level)).Value
 
     module private Cylinder =
-        
+
         let private create (tess : int) =
-            
-            let indices = System.Collections.Generic.List<int>()
-            let positions = System.Collections.Generic.List<V3d>()
-            let normals = System.Collections.Generic.List<V3d>()
+            let n = max 0 tess
+            let vertexCount, indexCount =
+                if n > 0 then
+                    Checked.(+) (Checked.(*) 4 n) 2, Checked.(*) 12 n
+                else
+                    2, 0
 
-            let icb = 0
-            let ict = 1
-
+            let indices = Array.zeroCreate<int> indexCount
+            let positions = Array.zeroCreate<V3f> vertexCount
+            let normals = Array.zeroCreate<V3f> vertexCount
             let step = Constant.PiTimesTwo / float tess
 
             // bottom cap
-            positions.Add V3d.Zero
-            normals.Add -V3d.OOI
-            let ic = positions.Count - 1
+            positions.[0] <- V3f V3d.Zero
+            normals.[0] <- V3f(-V3d.OOI)
             let mutable phi = 0.0
-            let mutable last = ic + tess
-            for i in 0 .. tess - 1 do
-                let i = ic + i + 1
-                let p = V3d(cos phi, sin phi, 0.0)
-                positions.Add p
-                normals.Add -V3d.OOI
-                indices.Add i; indices.Add last; indices.Add ic
-                last <- i
+            let mutable last = n
+            for i in 0 .. n - 1 do
+                let vertex = i + 1
+                positions.[vertex] <- V3f(V3d(cos phi, sin phi, 0.0))
+                normals.[vertex] <- V3f(-V3d.OOI)
+                let offset = 3 * i
+                indices.[offset] <- vertex
+                indices.[offset + 1] <- last
+                indices.[offset + 2] <- 0
+                last <- vertex
                 phi <- phi + step
 
-
             // top cap
-            positions.Add V3d.OOI
-            normals.Add V3d.OOI
-            let ic = positions.Count - 1
-            let mutable phi = 0.0
-            let mutable last = ic + tess
-            for i in 0 .. tess - 1 do
-                let i = ic + i + 1
-                let p = V3d(cos phi, sin phi, 1.0)
-                positions.Add p
-                normals.Add V3d.OOI
-                indices.Add last; indices.Add i; indices.Add ic
-                last <- i
+            let center = n + 1
+            positions.[center] <- V3f V3d.OOI
+            normals.[center] <- V3f V3d.OOI
+            phi <- 0.0
+            last <- center + n
+            for i in 0 .. n - 1 do
+                let vertex = center + i + 1
+                positions.[vertex] <- V3f(V3d(cos phi, sin phi, 1.0))
+                normals.[vertex] <- V3f V3d.OOI
+                let offset = 3 * n + 3 * i
+                indices.[offset] <- last
+                indices.[offset + 1] <- vertex
+                indices.[offset + 2] <- center
+                last <- vertex
                 phi <- phi + step
 
             // side faces
-            let ic = positions.Count - 1
-            let mutable phi = 0.0
-            let mutable lt = ic + 1 + 2 * tess - 1
-            let mutable lb = ic + 1 + 2 * tess - 2
-            for i in 0 .. tess - 1 do
-                let ib = 1 + ic + 2 * i
+            let first = 2 * n + 2
+            let mutable lt = first + 2 * n - 1
+            let mutable lb = lt - 1
+            phi <- 0.0
+            for i in 0 .. n - 1 do
+                let ib = first + 2 * i
                 let it = ib + 1
-
                 let c = cos phi
                 let s = sin phi
-                let b = V3d(c, s, 0.0)
-                let t = V3d(c, s, 1.0)
-                positions.Add b; normals.Add (V3d(c,s,0.0))
-                positions.Add t; normals.Add (V3d(c,s,0.0))
-
-
-                // lb ib lt
-                // lt ib it
-
-                indices.Add lb; indices.Add ib; indices.Add lt
-                indices.Add lt; indices.Add ib; indices.Add it
-
-                
+                positions.[ib] <- V3f(V3d(c, s, 0.0))
+                positions.[it] <- V3f(V3d(c, s, 1.0))
+                normals.[ib] <- V3f(V3d(c, s, 0.0))
+                normals.[it] <- V3f(V3d(c, s, 0.0))
+                let offset = 6 * n + 6 * i
+                indices.[offset] <- lb
+                indices.[offset + 1] <- ib
+                indices.[offset + 2] <- lt
+                indices.[offset + 3] <- lt
+                indices.[offset + 4] <- ib
+                indices.[offset + 5] <- it
                 lt <- it
                 lb <- ib
-
                 phi <- phi + step
 
-            let indices = indices.ToArray()
-            let positions = positions.MapToArray(fun v -> V3f v)
-            let normals = normals.MapToArray(fun v -> V3f v)
-
-
-            let geometry = 
-                IndexedGeometry(
-                    Mode = IndexedGeometryMode.TriangleList,
-                    IndexArray = indices,
-                    IndexedAttributes =
-                        SymDict.ofList [
-                            DefaultSemantic.Positions, positions :> Array
-                            DefaultSemantic.Normals, normals :> Array
-                        ]
-                )
-
-            geometry
+            IndexedGeometry(
+                Mode = IndexedGeometryMode.TriangleList,
+                IndexArray = indices,
+                IndexedAttributes =
+                    SymDict.ofList [
+                        DefaultSemantic.Positions, positions :> Array
+                        DefaultSemantic.Normals, normals :> Array
+                    ]
+            )
 
 
         let private cacheg = Dict<int, IndexedGeometry>()

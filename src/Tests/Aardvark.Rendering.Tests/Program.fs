@@ -75,6 +75,7 @@ let tests (targets: TestTarget list) =
             IndexedGeometry.Operations.tests
             IndexedGeometry.Sphere.tests
             IndexedGeometry.CylinderNormals.tests
+            IndexedGeometry.SceneCylinder.tests
             IndexedGeometry.PrimitiveSequences.tests
         ]
 
