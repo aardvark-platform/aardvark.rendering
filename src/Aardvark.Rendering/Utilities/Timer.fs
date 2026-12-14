@@ -34,14 +34,18 @@ module MultimediaTimer =
 
     module private Linux =
 
-        [<DllImport("libc"); SuppressUnmanagedCodeSecurity>]
-        extern void usleep(int usec)
-
         let start (interval : int) (callback : unit -> unit) =
+            let waitMilliseconds =
+                if interval < 0 then
+                    // Retain legacy unsigned timeouts, rounded to milliseconds,
+                    // rather than throwing from the timer's background thread.
+                    int (uint32 (int64 interval * 1000L) / 1000u)
+                else
+                    interval
             let running = ref true
             let run () =
                 while Volatile.Read running do
-                    usleep(interval * 1000)
+                    Thread.Sleep waitMilliseconds
                     callback()
             let thread = new Thread(ThreadStart(run), IsBackground = true)
             thread.Start()
