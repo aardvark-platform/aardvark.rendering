@@ -475,18 +475,19 @@ module ShapeList =
         let shape = { shape with z = r.zRange.Min - 1 }
 
         let newBounds = Box.Union(shape.bounds, r.bounds)
-        let oldCenter = r.bounds.Center
         let newCenter = newBounds.Center
-        let shift = V2d(oldCenter.X - newCenter.X, 0.0)
+        let renderTrafo = Trafo3d.Translation(newCenter.X, 0.0, 0.0)
+        let m = (r.renderTrafo * renderTrafo.Inverse).Forward
+        let oldToNew = M33d.FromRows(m.R0.XYW, m.R1.XYW, m.R3.XYW)
 
-        let shape = { shape with trafo = M33d.Translation(-newCenter.X, 0.0) * shape.trafo } //shape.offset - V2d(newCenter.X, 0.0) }
-        let concreteShapes = r.concreteShapes |> List.map (fun s -> { s with trafo = M33d.Translation(shift) * s.trafo })
+        let shape = { shape with trafo = M33d.Translation(-newCenter.X, 0.0) * shape.trafo }
+        let concreteShapes = r.concreteShapes |> List.map (fun s -> { s with trafo = oldToNew * s.trafo })
 
         {
             bounds = newBounds
             textBounds = newBounds
             concreteShapes = shape :: concreteShapes
-            renderTrafo = Trafo3d.Translation(newCenter.X, 0.0, 0.0)
+            renderTrafo = renderTrafo
             flipViewDependent = r.flipViewDependent
             zRange = Range1i(r.zRange.Min - 1, r.zRange.Max)
             renderStyle = r.renderStyle
@@ -498,19 +499,19 @@ module ShapeList =
         let shape = { shape with z = r.zRange.Max + 1 }
 
         let newBounds = Box.Union(shape.bounds, r.bounds)
-
-        let oldCenter = r.bounds.Center
         let newCenter = newBounds.Center
-        let shift = V2d(oldCenter.X - newCenter.X, 0.0)
+        let renderTrafo = Trafo3d.Translation(newCenter.X, 0.0, 0.0)
+        let m = (r.renderTrafo * renderTrafo.Inverse).Forward
+        let oldToNew = M33d.FromRows(m.R0.XYW, m.R1.XYW, m.R3.XYW)
 
         let shape = { shape with trafo = M33d.Translation(-newCenter.X, 0.0) * shape.trafo }
-        let concreteShapes = r.concreteShapes |> List.map (fun s -> { s with trafo = M33d.Translation(shift) * s.trafo })
+        let concreteShapes = r.concreteShapes |> List.map (fun s -> { s with trafo = oldToNew * s.trafo })
 
         {
             bounds = newBounds
             textBounds = newBounds
             concreteShapes = shape :: concreteShapes
-            renderTrafo = Trafo3d.Translation(newCenter.X, 0.0, 0.0)
+            renderTrafo = renderTrafo
             flipViewDependent = r.flipViewDependent
             zRange = Range1i(r.zRange.Min, r.zRange.Max + 1)
             renderStyle = r.renderStyle
