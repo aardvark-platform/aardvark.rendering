@@ -496,6 +496,148 @@ module TextureCompression =
                         checkPair (sprintf "%s, alpha=%A" name values) mode (V2i(4)) (fun _ _ -> pair)
                             (fun x y -> (x + y) % 2 <> 0) (fun x y -> values.[(y * 4 + x) % values.Length])
 
+    module private EncoderPalettes =
+
+        let private flags = System.Reflection.BindingFlags.Public ||| System.Reflection.BindingFlags.NonPublic ||| System.Reflection.BindingFlags.Static
+        let private coreTypes = typeof<IRuntime>.Assembly.GetTypes()
+        let private encoding = coreTypes |> Array.find (fun t -> t.FullName.EndsWith("+BC1+Encoding"))
+        let private paletteMethod = encoding.GetMethod("computePalette", flags)
+        let private indicesMethod = encoding.GetMethod("computeIndices", flags)
+        let private colorConstructor = (coreTypes |> Array.find (fun t -> t.Name = "R5G6B5")).GetConstructor([|typeof<uint16>|])
+        let private encodeBlock =
+            let bc1 = coreTypes |> Array.find (fun t -> t.FullName.EndsWith("+BC1"))
+            bc1.GetMethod("encode", flags).CreateDelegate(typeof<System.Action<V2i, nativeint, VolumeInfo, nativeint>>)
+                :?> System.Action<V2i, nativeint, VolumeInfo, nativeint>
+
+        let private source (size : V2i) channels layout pixel =
+            let dx, dy, dc =
+                match layout with
+                | "packed" -> channels, size.X * channels, 1
+                | "padded" -> channels + 2, (size.X + 3) * (channels + 2) + 5, 1
+                | "planar" -> 1, size.X + 3, (size.Y + 2) * (size.X + 3) + 7
+                | "reversed rows" -> channels + 1, -((size.X + 3) * (channels + 1) + 5), 1
+                | _ -> failwith "Unknown palette fixture layout"
+            let ex, ey, ec = (size.X - 1) * dx, (size.Y - 1) * dy, (channels - 1) * dc
+            let origin = 32 - min 0 ex - min 0 ey - min 0 ec
+            let data = Array.create (origin + max 0 ex + max 0 ey + max 0 ec + 33) 0xCDuy
+            for y in 0 .. size.Y - 1 do
+                for x in 0 .. size.X - 1 do
+                    let color : C4b = pixel x y
+                    for c in 0 .. channels - 1 do data.[origin + x * dx + y * dy + c * dc] <- color.[c]
+            data, VolumeInfo(int64 origin, V3l(size.X, size.Y, channels), V3l(dx, dy, dc))
+
+        let private layouts = ["packed"; "padded"; "planar"; "reversed rows"]
+
+        // The legacy encoder interpolates quantized RGB565 channels, then expands them to RGB8.
+        let private legacyPalette a b =
+            let split (word : uint16) = [|byte (word >>> 11); byte ((word >>> 5) &&& 63us); byte (word &&& 31us)|]
+            let expand (v : byte[]) =
+                let e5 x = byte ((int x <<< 3) ||| (int x >>> 2))
+                let e6 x = byte ((int x <<< 2) ||| (int x >>> 4))
+                C3b(e5 v.[0], e6 v.[1], e5 v.[2])
+            let x, y = split a, split b
+            let interpolate (t : float32) = Array.map2 (fun (a : byte) (b : byte) -> Fun.Lerp(t, a, b)) x y |> expand
+            if a > b then [|expand x; expand y; interpolate (1.0f / 3.0f); interpolate (2.0f / 3.0f)|]
+            else [|expand x; expand y; interpolate 0.5f|]
+
+        let private nearest (palette : C3b[]) (value : C3b) =
+            let distance (c : C3b) =
+                let r, g, b = int value.R - int c.R, int value.G - int c.G, int value.B - int c.B
+                r*r + g*g + b*b
+            let mutable best, minimum = 0, distance palette.[0]
+            for i in 1 .. palette.Length - 1 do
+                let d = distance palette.[i]
+                if d < minimum then
+                    best <- i
+                    minimum <- d
+            best
+
+        let arithmeticAndTies() =
+            for a, b in [0xFFFFus, 0us; 0us, 0xFFFFus; 0x8410us, 0x8410us; 1us, 0us; 0us, 1us; 0x07E0us, 0x001Fus; 0x001Fus, 0x07E0us; 0xBDF7us, 0x39E7us] do
+                let expected = legacyPalette a b
+                let palette = paletteMethod.Invoke(null, [|colorConstructor.Invoke [|box a|]; colorConstructor.Invoke [|box b|]|])
+                let midpoint = C3b(byte ((int expected.[0].R + int expected.[1].R) / 2), byte ((int expected.[0].G + int expected.[1].G) / 2), byte ((int expected.[0].B + int expected.[1].B) / 2))
+                for channels in [3; 4] do
+                    for layout in layouts do
+                        for size in [V2i(1); V2i(3, 2); V2i(4)] do
+                            for alpha in [0uy; 126uy; 127uy; 128uy; 255uy] do
+                                let pixel x y =
+                                    let i = (y * size.X + x) % 6
+                                    C4b((if i < expected.Length then expected.[i] elif i = 4 then midpoint else C3b(4uy)), alpha)
+                                let data, info = source size channels layout pixel
+                                let original = Array.copy data
+                                data |> NativePtr.pinArr (fun src ->
+                                    let volume = NativeVolume.ofNativeInt<byte> info src.Address
+                                    let actual = indicesMethod.Invoke(null, [|palette; box volume|]) :?> Matrix<int>
+                                    for y in 0 .. size.Y - 1 do
+                                        for x in 0 .. size.X - 1 do
+                                            let value = pixel x y
+                                            let index = if channels = 4 && value.A < 127uy then 3 else nearest expected value.RGB
+                                            Expect.equal actual.[x, y] index
+                                                $"endpoints={a}/{b}, palette length={expected.Length}, channels={channels}, layout={layout}, size={size}, alpha={alpha}, pixel=({x},{y}): strict first-index tie and alpha cutoff"
+                                )
+                                Expect.equal data original "Palette selection leaves source and padding unchanged"
+
+        // Complete-byte fingerprints captured from the legacy encoder, shared across storage layouts.
+        let private formats = [
+            CompressionMode.BC1, 3, "96FE57E81EE636B1CDBE37A0F09C29BAF6B64813C74B81488356416B99DE574E"
+            CompressionMode.BC1, 4, "76AE62A02490024E9541CE59A4DD954AB9092D743AF576CB53FFFCF1F50F9062"
+            CompressionMode.BC2, 4, "FBA50D81E2E7A19C80A730CEC606FED57344872F4F78818D33386C0D1376FE53"
+            CompressionMode.BC3, 4, "A9A05E12A4BBEF6AC30A802FB1659EF80D57F848EBAFE9F9472B6D620F8A0FBD"
+        ]
+        let private sizes = [V2i(1); V2i(1,2); V2i(2,1); V2i(3,2); V2i(4); V2i(7,5); V2i(9,8)]
+        let private corpusBytes mode channels layout =
+            let output = ResizeArray<byte>()
+            for size in sizes do
+                for pattern in 0 .. 15 do
+                    let random = System.Random(179 + pattern * 997 + size.X * 31 + size.Y * 71)
+                    let pixels = Array.init (size.X * size.Y) (fun i ->
+                        let rgb =
+                            match pattern with
+                            | 0 -> C3b.Zero
+                            | 1 -> C3b(132uy,130uy,132uy)
+                            | 2 -> if i % 2 = 0 then C3b.Red else C3b.Green
+                            | 3 -> C3b(byte ((i % 4) * 85))
+                            | 4 -> C3b(0uy,0uy,byte ((i % 3) * 4))
+                            | _ -> C3b(byte (random.Next 256), byte (random.Next 256), byte (random.Next 256))
+                        let alpha = if pattern = 5 then 0uy elif pattern = 6 then 126uy elif pattern = 7 then 127uy elif pattern < 5 then 255uy else [|0uy;126uy;127uy;128uy;255uy|].[i % 5]
+                        C4b(rgb, alpha))
+                    let data, info = source size channels layout (fun x y -> pixels.[y * size.X + x])
+                    let original = Array.copy data
+                    for prefill in [0uy; 0xA7uy] do
+                        let length = int (CompressionMode.sizeInBytes size.XYI mode)
+                        let encoded = Array.create (length + 32) prefill
+                        data |> NativePtr.pinArr (fun src ->
+                            encoded |> NativePtr.pinArr (fun dst -> BlockCompression.encode mode src.Address info (dst.Address + 16n)))
+                        Expect.equal data original $"mode={mode}, channels={channels}, layout={layout}, size={size}, pattern={pattern}: immutable input and padding"
+                        for i in 0 .. 15 do
+                            Expect.equal encoded.[i] prefill "Encoded prefix guard"
+                            Expect.equal encoded.[16 + length + i] prefill "Encoded suffix guard"
+                        output.AddRange(encoded.[16 .. 15 + length])
+            output.ToArray()
+
+        let completeBytes() =
+            for mode, channels, expected in formats do
+                for layout in layouts do
+                    let bytes = corpusBytes mode channels layout
+                    let actual = System.Convert.ToHexString(System.Security.Cryptography.SHA256.HashData bytes)
+                    Expect.equal actual expected $"mode={mode}, channels={channels}, layout={layout}: complete legacy encoded bytes including partial blocks"
+
+        let allocation() =
+            let allocations = ResizeArray<byte * int64>()
+            for alpha in [126uy; 255uy] do
+                let data, info = source (V2i(1,2)) 4 "packed" (fun _ y -> if y = 0 then C4b(10uy,80uy,40uy,alpha) else C4b(200uy,20uy,140uy,alpha))
+                data |> NativePtr.pinArr (fun src ->
+                    Array.zeroCreate<byte> 8 |> NativePtr.pinArr (fun dst ->
+                        for _ in 1 .. 64 do encodeBlock.Invoke(V2i.Zero, src.Address, info, dst.Address)
+                        let before = System.GC.GetAllocatedBytesForCurrentThread()
+                        for _ in 1 .. 4096 do encodeBlock.Invoke(V2i.Zero, src.Address, info, dst.Address)
+                        let bytes = System.GC.GetAllocatedBytesForCurrentThread() - before
+                        allocations.Add(alpha, bytes)))
+            for alpha, bytes in allocations do
+                Expect.isLessThanOrEqual bytes (4096L * 352L)
+                    $"alpha={alpha}, all measured allocations={allocations}: bounded block-path allocation without RGB palette arrays"
+
     module private Handcrafted =
 
         // Literal RGB565 endpoints, four-color palettes and BC1 midpoints; no encoder or production interpolation oracle.
@@ -612,6 +754,10 @@ module TextureCompression =
 
     let tests (target: TestTarget) =
         [
+            "Encoding.RGB palette arithmetic and selector ties", EncoderPalettes.arithmeticAndTies
+            "Encoding.RGB palette complete encoded bytes",       EncoderPalettes.completeBytes
+            "Encoding.RGB palette allocation budget",            EncoderPalettes.allocation
+
             "Encoding.Chromatic endpoint variation",           EndpointEncoding.chromaticBlocks
             "Encoding.Partial and multiple chromatic blocks",  EndpointEncoding.partialAndMultipleBlocks
             "Encoding.Solid colors and grayscale",             EndpointEncoding.solidAndGrayscale
