@@ -1,3 +1,5 @@
+- `MemoryManager.Alloc` and `ChunkedMemoryManager.Alloc` now reject negative sizes with `ArgumentOutOfRangeException` before changing allocation state, preventing corruption of subsequent allocations. Zero and positive sizes retain their behavior.
+
 ### 5.6.14
 - [GL] `LodRendererStats.converged` is now cleared with the input change itself; in 5.6.13 it could stay true for a few milliseconds after a camera change.
 

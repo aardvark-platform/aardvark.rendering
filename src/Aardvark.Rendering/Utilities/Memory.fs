@@ -232,7 +232,9 @@ module Management =
             let newCapacity = Fun.NextPowerOfTwo(int64 (capacity + additional)) |> nativeint
             changeCapacity newCapacity
 
+        /// <exception cref="ArgumentOutOfRangeException">The requested size is negative.</exception>
         member x.Alloc(align : nativeint, size : nativeint) =
+            if size < 0n then raise (ArgumentOutOfRangeException(nameof size, "The size must not be negative."))
             if size = 0n then
                 Block<'a>(x, store, 0n, 0n, true, null, null)
             else
@@ -266,7 +268,9 @@ module Management =
 
                 )
 
+        /// <exception cref="ArgumentOutOfRangeException">The requested size is negative.</exception>
         member x.Alloc(size : nativeint) =
+            if size < 0n then raise (ArgumentOutOfRangeException(nameof size, "The size must not be negative."))
             if size = 0n then
                 Block<'a>(x, store, 0n, 0n, true, null, null)
             else
@@ -478,7 +482,9 @@ module Management =
             else
                 free.Insert(block)
 
+        /// <exception cref="ArgumentOutOfRangeException">The requested size is negative.</exception>
         member x.Alloc(align : nativeint, size : nativeint) =
+            if size < 0n then raise (ArgumentOutOfRangeException(nameof size, "The size must not be negative."))
             if size = 0n then
                 empty
             else
@@ -510,7 +516,9 @@ module Management =
 
                 )
 
+        /// <exception cref="ArgumentOutOfRangeException">The requested size is negative.</exception>
         member x.Alloc(size : nativeint) =
+            if size < 0n then raise (ArgumentOutOfRangeException(nameof size, "The size must not be negative."))
             if size = 0n then
                 empty
             else
