@@ -91,6 +91,7 @@ let tests (targets: TestTarget list) =
         testAllTargets "Other" [
             Other.Camera.tests
             Other.ShapeListConcat.tests
+            Other.ConcreteShapeTransforms.tests
             Other.UniformWriter.tests
             Other.AdaptiveResource.tests
             Other.Input.tests

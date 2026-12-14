@@ -1,3 +1,5 @@
+- `ConcreteShape.transform` now preserves XY translation from `M44d` and `M44f` matrices, interpreting shape geometry on the z=0 plane.
+
 ### 5.6.14
 - [GL] `LodRendererStats.converged` is now cleared with the input change itself; in 5.6.13 it could stay true for a few milliseconds after a camera change.
 
