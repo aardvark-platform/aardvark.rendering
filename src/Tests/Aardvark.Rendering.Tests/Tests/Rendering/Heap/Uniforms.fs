@@ -710,12 +710,13 @@ module Uniforms =
             finally
                 texArray |> Array.iter runtime.DeleteTexture
 
-        // a distinct depth texture per index (the shadow compare source). Content is fixed
-        // at creation and shared by classic + heap, so the compare result matches.
-        let private mkDepthTexture (runtime : IRuntime) (_ : int) : IBackendTexture =
-            let img = PixImage.random32f' Col.Format.Gray (V2i(64, 64))
+        // a depth texture per index (the shadow compare source). Depth textures cannot be uploaded
+        // to, so it is cleared: even indices below the shader's 0.5 reference (compare fails), odd
+        // ones above it (compare passes), so neighboring objects differ and the heap must pick each
+        // object's own texture. Shared by classic + heap, so the compare result matches.
+        let private mkDepthTexture (runtime : IRuntime) (i : int) : IBackendTexture =
             let t = runtime.CreateTexture2D(V2i(64, 64), TextureFormat.DepthComponent32f, levels = 1, samples = 1)
-            t.Upload img
+            runtime.ClearDepth(t, if i % 2 = 0 then 0.25 else 0.75)
             t
 
         /// Auto-bindless Sampler2dShadow: a per-object depth texture + compare, same effect

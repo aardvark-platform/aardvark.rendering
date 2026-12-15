@@ -219,6 +219,19 @@ module ResourceValidation =
                 if offset.X % blockSize <> 0 || offset.Y % blockSize <> 0 || offset.Z % blockSize <> 0 then
                     Utils.failf dimension "window offset must be aligned with compressed texture block size (offset = %A, block size = %A)" offset blockSize
 
+        /// Raises an ArgumentException if data cannot be uploaded to the given aspect of the
+        /// texture. Uploads only go to the color aspect of a texture with a color format; depth,
+        /// stencil and depth-stencil textures are filled by rendering or clearing.
+        let inline validateUploadFormat (aspect : TextureAspect) (texture : ^Texture) =
+            let dimension = getDimension texture
+            let textureFormat = getFormat texture
+
+            if textureFormat.Aspect <> TextureAspect.Color then
+                Utils.failf dimension "cannot upload data to a texture with %A format %A (depth and stencil textures are filled by rendering or clearing)" textureFormat.Aspect textureFormat
+
+            if aspect <> TextureAspect.Color && aspect <> TextureAspect.None then
+                Utils.failf dimension "cannot upload data to the %A aspect of a texture with format %A (must be Color)" aspect textureFormat
+
         /// Raises an ArgumentException if the window for the given texture is invalid.
         let inline validateWindow2D (level : int) (offset : V2i) (windowSize : V2i) (texture : ^Texture) =
             texture |> validateWindow level (V3i offset) (V3i (windowSize, 1))

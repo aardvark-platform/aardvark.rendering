@@ -111,6 +111,9 @@ let result = NativeTensor4<byte>(size.XYI, 4L)
 runtime.Download(tex.[TextureAspect.Color, 0, 0], result, Col.Format.RGBA, V3i.Zero, size)
 ```
 
+Depth, stencil and depth-stencil textures cannot be uploaded to; fill them by rendering or
+clearing.
+
 ### Framebuffer Creation
 
 ```fsharp

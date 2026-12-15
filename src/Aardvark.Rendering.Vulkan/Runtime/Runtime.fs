@@ -364,6 +364,7 @@ type Runtime(device : Device) as this =
         texture.Texture |> ResourceValidation.Textures.validateLevel texture.Level
         texture.Texture |> ResourceValidation.Textures.validateSlice texture.Slice
         texture.Texture |> ResourceValidation.Textures.validateUploadWindow texture.Level offset size
+        texture.Texture |> ResourceValidation.Textures.validateUploadFormat texture.Aspect
 
         let image = ImageSubresource.ofTextureSubResource texture
         device.UploadLevel(image, source, format, offset, size)

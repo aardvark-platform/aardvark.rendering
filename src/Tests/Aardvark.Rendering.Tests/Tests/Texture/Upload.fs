@@ -941,10 +941,58 @@ module TextureUpload =
                     do! diffuseTexture
                 }
 
-            use randomTexture = runtime.CreateTexture2D(V2i(8, 8), TextureFormat.DepthComponent32f)
-            randomTexture.Upload(PixImage.random32f' Col.Format.Gray <| V2i(8, 8))
+            // Depth textures cannot be uploaded to. A depth of one passes every comparison,
+            // which the uninitialized null texture does not.
+            use depthTexture = runtime.CreateTexture2D(V2i(8, 8), TextureFormat.DepthComponent32f)
+            runtime.ClearDepth(depthTexture, 1.0)
 
-            runtime |> renderQuadWithNullTexture shader randomTexture
+            runtime |> renderQuadWithNullTexture shader depthTexture
+
+        // Uploading to depth, stencil and combined depth-stencil textures is not supported.
+        let private uploadRejected (formats : TextureFormat list) (runtime : IRuntime) =
+            let size = V2i(16)
+
+            let data : PixImage list =
+                [ PixImage.random8ui' Col.Format.Gray size :> PixImage
+                  PixImage.random16ui' Col.Format.Gray size :> PixImage
+                  PixImage.random32ui' Col.Format.Gray size :> PixImage
+                  PixImage.random32f' Col.Format.Gray size :> PixImage
+                  PixImage.random8ui size :> PixImage ]
+
+            for format in formats do
+                use texture = runtime.CreateTexture2D(size, format)
+
+                for image in data do
+                    Expect.throwsT<ArgumentException> (fun () -> texture.Upload(image))
+                        $"Expected upload of {image.PixFormat} data to {format} texture to fail"
+
+        let texture2DDepthRejected (runtime : IRuntime) =
+            runtime |> uploadRejected [
+                TextureFormat.DepthComponent16
+                TextureFormat.DepthComponent24
+                TextureFormat.DepthComponent32
+                TextureFormat.DepthComponent32f
+            ]
+
+        let texture2DDepthStencilRejected (runtime : IRuntime) =
+            runtime |> uploadRejected [
+                TextureFormat.Depth24Stencil8
+                TextureFormat.Depth32fStencil8
+            ]
+
+        // A color texture only accepts uploads to its color aspect.
+        let texture2DAspectRejected (runtime : IRuntime) =
+            let size = V2i(16)
+            use texture = runtime.CreateTexture2D(size, TextureFormat.Rgba8)
+            let image = PixImage.random8ui size :> PixImage
+
+            for aspect in [ TextureAspect.Depth; TextureAspect.Stencil; TextureAspect.DepthStencil ] do
+                Expect.throwsT<ArgumentException> (fun () -> runtime.Upload(texture.[aspect, 0, 0], image))
+                    $"Expected upload to the {aspect} aspect of a color texture to fail"
+
+        let texture2DStencilRejected (runtime : IRuntime) =
+            runtime |> requireExtensionGL ["GL_ARB_texture_stencil8"]
+            runtime |> uploadRejected [ TextureFormat.StencilIndex8 ]
 
         let texture2DStreaming (runtime : IRuntime) =
             let texture = runtime.CreateStreamingTexture(false)
@@ -1309,6 +1357,11 @@ module TextureUpload =
             "2D native",                    Cases.texture2DNative
             "2D native mipmap generation",  Cases.texture2DNativeMipmapGeneration
             "2D RGB vs BGR format",         Cases.texture2DRgbVsBgrFormat
+
+            "2D depth rejected",            Cases.texture2DDepthRejected
+            "2D stencil rejected",          Cases.texture2DStencilRejected
+            "2D depth-stencil rejected",    Cases.texture2DDepthStencilRejected
+            "2D non-color aspect rejected", Cases.texture2DAspectRejected
 
             "2D array",                  Cases.texture2DArray
             "2D array subwindow",        Cases.texture2DArraySubwindow

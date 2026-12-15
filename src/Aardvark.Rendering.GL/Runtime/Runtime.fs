@@ -365,6 +365,7 @@ type Runtime(debug : IDebugConfig) =
         dst |> ResourceValidation.Textures.validateLevel level
         dst |> ResourceValidation.Textures.validateSlice slice
         dst |> ResourceValidation.Textures.validateUploadWindow level offset size
+        dst |> ResourceValidation.Textures.validateUploadFormat texture.Aspect
         ctx.Upload(dst, level, slice, offset, size, source, format)
 
     member x.Download<'T when 'T : unmanaged>(texture : ITextureSubResource, target : NativeTensor4<'T>, format : Col.Format,
