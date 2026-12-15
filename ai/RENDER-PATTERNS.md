@@ -112,7 +112,11 @@ runtime.Download(tex.[TextureAspect.Color, 0, 0], result, Col.Format.RGBA, V3i.Z
 ```
 
 Depth, stencil and depth-stencil textures cannot be uploaded to; fill them by rendering or
-clearing.
+clearing. The general download routes their depth and stencil aspects to `DownloadDepth` and
+`DownloadStencil` (dispatched on the aspect in both runtimes' `Download`), so the backend
+download paths only handle color. The data must match those methods: float32 Gray for depth
+and depth-stencil textures, int32 Gray for stencil. A depth-stencil texture gives its depth
+unless the stencil aspect is requested explicitly.
 
 ### Framebuffer Creation
 

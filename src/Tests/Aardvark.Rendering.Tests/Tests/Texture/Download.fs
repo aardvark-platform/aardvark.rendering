@@ -459,6 +459,17 @@ module TextureDownload =
                 Expect.validStencilResult stencilResult size 1 3
             )
 
+        let private expectSameValues (expected : Matrix<'T>) (actual : Matrix<'T>) (message : string) =
+            Expect.equal actual.Size expected.Size $"{message}: unexpected size"
+
+            let mutable mismatches = 0
+            for y = 0 to int expected.SY - 1 do
+                for x = 0 to int expected.SX - 1 do
+                    if actual.[x, y] <> expected.[x, y] then
+                        mismatches <- mismatches + 1
+
+            Expect.equal mismatches 0 $"{message}: values differ"
+
         // Stencil values are 8 bit, but the whole int element of the target must be written,
         // not just its low byte.
         let stencilOverwritesTarget (format : TextureFormat) (runtime : IRuntime) =
@@ -477,14 +488,67 @@ module TextureDownload =
                 runtime.DownloadStencil(buffer, result)
 
                 Expect.validStencilResult result size 1 3
+                expectSameValues expected result "Pre-filled matrix"
+            )
 
-                let mutable mismatches = 0
-                for y = 0 to size.Y - 1 do
-                    for x = 0 to size.X - 1 do
-                        if result.[x, y] <> expected.[x, y] then
-                            mismatches <- mismatches + 1
+        // The general download routes depth and depth-stencil textures to DownloadDepth, so both
+        // must give the same data, for the whole texture and for a region.
+        let generalDepth (format : TextureFormat) (runtime : IRuntime) =
+            let size = V2i(256)
+            let region = Box2i.FromMinAndSize(V2i(17, 33), V2i(100, 70))
 
-                Expect.equal mismatches 0 "Stencil values in a pre-filled matrix differ from a fresh download"
+            renderToDepthStencil runtime format size (fun buffer ->
+                let expected = runtime.DownloadDepth(buffer)
+                let result = runtime.Download(buffer).AsPixImage<float32>()
+                expectSameValues expected (result.GetChannel(0L)) "Whole texture"
+
+                let expected = runtime.DownloadDepth(buffer, region = region)
+                let result = runtime.Download(buffer, region = region).AsPixImage<float32>()
+                expectSameValues expected (result.GetChannel(0L)) "Region"
+            )
+
+        // Stencil textures route to DownloadStencil, and so does the stencil aspect of a
+        // depth-stencil texture when requested explicitly.
+        let generalStencil (format : TextureFormat) (runtime : IRuntime) =
+            if format = TextureFormat.StencilIndex8 then
+                runtime |> requireExtensionGL ["GL_ARB_texture_stencil8"]
+
+            let size = V2i(256)
+
+            renderToDepthStencil runtime format size (fun buffer ->
+                let expected = runtime.DownloadStencil(buffer)
+                let result = PixImage<int>(Col.Format.Gray, size)
+                runtime.Download(buffer.[TextureAspect.Stencil, 0, 0], result :> PixImage)
+                expectSameValues expected (result.GetChannel(0L)) "Stencil aspect"
+
+                if format = TextureFormat.StencilIndex8 then
+                    let result = runtime.Download(buffer).AsPixImage<int>()
+                    expectSameValues expected (result.GetChannel(0L)) "Whole texture"
+            )
+
+        // Depth data is only available as float32 Gray, stencil data as int32 Gray, and only
+        // aspects of the texture format can be downloaded.
+        let generalDepthStencilRejected (runtime : IRuntime) =
+            let size = V2i(16)
+
+            renderToDepthStencil runtime TextureFormat.Depth24Stencil8 size (fun buffer ->
+                for format in [ PixFormat.UShortGray; PixFormat.UIntGray; PixFormat.ByteGray; PixFormat(typeof<float32>, Col.Format.RGBA) ] do
+                    Expect.throwsT<ArgumentException> (fun () -> runtime.Download(buffer, format) |> ignore)
+                        $"Expected depth download as {format} to fail"
+
+                let stencil = PixImage<uint8>(Col.Format.Gray, size) :> PixImage
+                Expect.throwsT<ArgumentException> (fun () -> runtime.Download(buffer.[TextureAspect.Stencil, 0, 0], stencil))
+                    "Expected stencil download as uint8 to fail"
+
+                let color = PixImage<float32>(Col.Format.Gray, size) :> PixImage
+                Expect.throwsT<ArgumentException> (fun () -> runtime.Download(buffer.[TextureAspect.Color, 0, 0], color))
+                    "Expected color download from a depth-stencil texture to fail"
+            )
+
+            renderToDepthStencil runtime TextureFormat.DepthComponent32f size (fun buffer ->
+                let stencil = PixImage<int>(Col.Format.Gray, size) :> PixImage
+                Expect.throwsT<ArgumentException> (fun () -> runtime.Download(buffer.[TextureAspect.Stencil, 0, 0], stencil))
+                    "Expected stencil download from a depth texture to fail"
             )
 
         let windowValidation (runtime : IRuntime) =
@@ -580,6 +644,17 @@ module TextureDownload =
             "Stencil overwrites target Depth24Stencil8",  Cases.stencilOverwritesTarget TextureFormat.Depth24Stencil8
             "Stencil overwrites target Depth32fStencil8", Cases.stencilOverwritesTarget TextureFormat.Depth32fStencil8
             "Stencil overwrites target StencilIndex8",    Cases.stencilOverwritesTarget TextureFormat.StencilIndex8
+
+            "DepthComponent16 (PixImage)",          Cases.generalDepth TextureFormat.DepthComponent16
+            "DepthComponent24 (PixImage)",          Cases.generalDepth TextureFormat.DepthComponent24
+            "DepthComponent32 (PixImage)",          Cases.generalDepth TextureFormat.DepthComponent32
+            "DepthComponent32f (PixImage)",         Cases.generalDepth TextureFormat.DepthComponent32f
+            "Depth24Stencil8 depth (PixImage)",     Cases.generalDepth TextureFormat.Depth24Stencil8
+            "Depth32fStencil8 depth (PixImage)",    Cases.generalDepth TextureFormat.Depth32fStencil8
+            "Depth24Stencil8 stencil (PixImage)",   Cases.generalStencil TextureFormat.Depth24Stencil8
+            "Depth32fStencil8 stencil (PixImage)",  Cases.generalStencil TextureFormat.Depth32fStencil8
+            "StencilIndex8 (PixImage)",             Cases.generalStencil TextureFormat.StencilIndex8
+            "Depth-stencil rejected (PixImage)",    Cases.generalDepthStencilRejected
 
             "Arguments out of range",   Cases.argumentsOutOfRange
             "Volume window validation", Cases.windowValidation

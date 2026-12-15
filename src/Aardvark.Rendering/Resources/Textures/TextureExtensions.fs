@@ -395,7 +395,7 @@ type ITextureRuntimeExtensions private() =
                            [<Optional; DefaultParameterValue(0)>] slice : int,
                            [<Optional; DefaultParameterValue(V2i())>] offset : V2i,
                            [<Optional; DefaultParameterValue(V2i())>] size : V2i) =
-        this.Download(texture.[TextureAspect.Color, level, slice], target, offset, size)
+        this.Download(texture.[texture.Format.Aspect, level, slice], target, offset, size)
 
     ///<summary>Downloads color data from the given texture to a PixImage.</summary>
     ///<param name="this">The runtime.</param>
@@ -535,7 +535,7 @@ type ITextureRuntimeExtensions private() =
                            [<Optional; DefaultParameterValue(0)>] slice : int,
                            [<Optional; DefaultParameterValue(V3i())>] offset : V3i,
                            [<Optional; DefaultParameterValue(V3i())>] size : V3i) =
-        this.Download(texture.[TextureAspect.Color, level, slice], target, offset, size)
+        this.Download(texture.[texture.Format.Aspect, level, slice], target, offset, size)
 
 
     // ================================================================================================================

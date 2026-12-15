@@ -232,6 +232,33 @@ module ResourceValidation =
             if aspect <> TextureAspect.Color && aspect <> TextureAspect.None then
                 Utils.failf dimension "cannot upload data to the %A aspect of a texture with format %A (must be Color)" aspect textureFormat
 
+        /// Raises an ArgumentException if data of the given format cannot be downloaded from the
+        /// given aspect of the texture. The aspect must exist in the texture format. Depth and
+        /// depth-stencil aspects give float32 Gray data and the stencil aspect int32 Gray data,
+        /// the data of DownloadDepth and DownloadStencil.
+        let inline validateDownloadFormat (aspect : TextureAspect) (format : PixFormat) (texture : ^Texture) =
+            let dimension = getDimension texture
+            let textureFormat = getFormat texture
+            let textureAspect = textureFormat.Aspect
+
+            match aspect with
+            | TextureAspect.Color | TextureAspect.None ->
+                if textureAspect <> TextureAspect.Color then
+                    Utils.failf dimension "cannot download color data from a texture with %A format %A" textureAspect textureFormat
+
+            | _ when (textureAspect &&& aspect) <> aspect ->
+                Utils.failf dimension "cannot download the %A aspect of a texture with format %A" aspect textureFormat
+
+            | TextureAspect.Stencil ->
+                let stencilFormat = PixFormat(typeof<int32>, Col.Format.Gray)
+                if format <> stencilFormat then
+                    Utils.failf dimension "cannot download stencil data as %A (must be %A)" format stencilFormat
+
+            | _ ->
+                let depthFormat = PixFormat(typeof<float32>, Col.Format.Gray)
+                if format <> depthFormat then
+                    Utils.failf dimension "cannot download depth data as %A (must be %A)" format depthFormat
+
         /// Raises an ArgumentException if the window for the given texture is invalid.
         let inline validateWindow2D (level : int) (offset : V2i) (windowSize : V2i) (texture : ^Texture) =
             texture |> validateWindow level (V3i offset) (V3i (windowSize, 1))

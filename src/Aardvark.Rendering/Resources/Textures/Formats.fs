@@ -461,6 +461,16 @@ module TextureFormat =
             TextureFormat.Rgb32ui, PixFormat(typeof<uint32>, Col.Format.RGB)
             TextureFormat.Rgba32ui, PixFormat(typeof<uint32>, Col.Format.RGBA)
 
+            // Depth and stencil downloads give the data of DownloadDepth and DownloadStencil,
+            // depth-stencil downloads the depth.
+            TextureFormat.DepthComponent16, PixFormat(typeof<float32>, Col.Format.Gray)
+            TextureFormat.DepthComponent24, PixFormat(typeof<float32>, Col.Format.Gray)
+            TextureFormat.DepthComponent32, PixFormat(typeof<float32>, Col.Format.Gray)
+            TextureFormat.DepthComponent32f, PixFormat(typeof<float32>, Col.Format.Gray)
+            TextureFormat.Depth24Stencil8, PixFormat(typeof<float32>, Col.Format.Gray)
+            TextureFormat.Depth32fStencil8, PixFormat(typeof<float32>, Col.Format.Gray)
+            TextureFormat.StencilIndex8, PixFormat(typeof<int>, Col.Format.Gray)
+
             TextureFormat.CompressedRgbS3tcDxt1, PixFormat.ByteRGB
             TextureFormat.CompressedSrgbS3tcDxt1, PixFormat.ByteRGB
             TextureFormat.CompressedRgbaS3tcDxt1, PixFormat.ByteRGBA

@@ -382,9 +382,26 @@ type Runtime(device : Device) as this =
         texture.Texture |> ResourceValidation.Textures.validateLevel texture.Level
         texture.Texture |> ResourceValidation.Textures.validateSlice texture.Slice
         texture.Texture |> ResourceValidation.Textures.validateWindow texture.Level offset size
+        texture.Texture |> ResourceValidation.Textures.validateDownloadFormat texture.Aspect (PixFormat(typeof<'T>, format))
 
-        let image = ImageSubresource.ofTextureSubResource texture
-        device.DownloadLevel(image, target, format, offset, size)
+        match texture.Aspect with
+        | TextureAspect.Color | TextureAspect.None ->
+            let image = ImageSubresource.ofTextureSubResource texture
+            device.DownloadLevel(image, target, format, offset, size)
+
+        // Depth and stencil go through the dedicated downloads, writing to a view of the first
+        // slice and channel of the target. Validation ensured float32 Gray data for depth and
+        // depth-stencil, int32 Gray data for stencil.
+        | aspect ->
+            let image = unbox<Image> texture.Texture
+            let info = target.SubTensor4(V4l.Zero, V4l(V3l size, target.SW)).Info.SubXYWVolume(0L).SubXYMatrix(0L)
+
+            if aspect = TextureAspect.Stencil then
+                let dst = target.Address |> NativeMatrix.ofNativeInt<int> info
+                device.DownloadStencil(image.[TextureAspect.Stencil, texture.Level, texture.Slice], dst, offset.XY)
+            else
+                let dst = target.Address |> NativeMatrix.ofNativeInt<float32> info
+                device.DownloadDepth(image.[TextureAspect.Depth, texture.Level, texture.Slice], dst, offset.XY)
 
     // copy
     member x.Copy(src : IBackendTexture, srcBaseSlice : int, srcBaseLevel : int, dst : IBackendTexture, dstBaseSlice : int, dstBaseLevel : int, slices : int, levels : int) =

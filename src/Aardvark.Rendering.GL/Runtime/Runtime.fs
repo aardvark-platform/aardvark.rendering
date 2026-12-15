@@ -384,7 +384,22 @@ type Runtime(debug : IDebugConfig) =
         src |> ResourceValidation.Textures.validateLevel level
         src |> ResourceValidation.Textures.validateSlice slice
         src |> ResourceValidation.Textures.validateWindow level offset size
-        ctx.Download(src, level, slice, offset, size, target, format)
+        src |> ResourceValidation.Textures.validateDownloadFormat texture.Aspect (PixFormat(typeof<'T>, format))
+
+        match texture.Aspect with
+        | TextureAspect.Color | TextureAspect.None ->
+            ctx.Download(src, level, slice, offset, size, target, format)
+
+        // Depth and stencil go through the dedicated downloads, writing to a view of the first
+        // slice and channel of the target. Validation ensured float32 Gray data for depth and
+        // depth-stencil, int32 Gray data for stencil.
+        | aspect ->
+            let info = target.SubTensor4(V4l.Zero, V4l(V3l size, target.SW)).Info.SubXYWVolume(0L).SubXYMatrix(0L)
+
+            if aspect = TextureAspect.Stencil then
+                ctx.DownloadStencil(src, level, slice, offset.XY, target.Address |> NativeMatrix.ofNativeInt<int> info)
+            else
+                ctx.DownloadDepth(src, level, slice, offset.XY, target.Address |> NativeMatrix.ofNativeInt<float32> info)
 
     member x.CreateBuffer(size : uint64, [<Optional; DefaultParameterValue(BufferStorage.Device)>] storage : BufferStorage) =
         ctx.CreateBuffer(nativeint size, storage)
