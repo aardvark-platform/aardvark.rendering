@@ -197,24 +197,34 @@ module ResourceValidation =
 
             validateWindow level offset windowSize texture
 
-            if format.IsCompressed && windowSize <> size then
+            if format.IsCompressed then
                 let mode = format.CompressionMode
                 let blockSize = CompressionMode.blockSize mode
 
-                let windowSize =
+                let select (v : V3i) =
                     match dimension with
-                    | TextureDimension.Texture1D -> windowSize.XOO
-                    | TextureDimension.Texture2D | TextureDimension.TextureCube -> windowSize.XYO
-                    | _ -> windowSize
+                    | TextureDimension.Texture1D -> v.XOO
+                    | TextureDimension.Texture2D | TextureDimension.TextureCube -> v.XYO
+                    | _ -> v
 
-                if windowSize.X % blockSize <> 0 ||  windowSize.Y % blockSize <> 0 || windowSize.Z % blockSize <> 0 then
-                    Utils.failf dimension "window size must be aligned with compressed texture block size (size = %A, block size = %A)" windowSize blockSize
+                let windowSize = select windowSize
+                let levelSize = select size
 
+                // 2D and cube textures are flipped in Y, so the block grid starts at the top of the window.
                 let offset =
                     if dimension <> TextureDimension.Texture2D && dimension <> TextureDimension.TextureCube then
                         offset
                     else
                         V3i(offset.X, size.Y - (offset.Y + windowSize.Y), offset.Z)
+
+                // A size that is not a block multiple is allowed where the window ends at the edge of
+                // the level, whose last block is partial. The window is within the level, so the sum
+                // cannot overflow.
+                let fits (offset : int) (windowSize : int) (levelSize : int) =
+                    windowSize % blockSize = 0 || offset + windowSize = levelSize
+
+                if not (fits offset.X windowSize.X levelSize.X && fits offset.Y windowSize.Y levelSize.Y && fits offset.Z windowSize.Z levelSize.Z) then
+                    Utils.failf dimension "window size must be aligned with compressed texture block size or end at the edge of the level (size = %A, block size = %A)" windowSize blockSize
 
                 if offset.X % blockSize <> 0 || offset.Y % blockSize <> 0 || offset.Z % blockSize <> 0 then
                     Utils.failf dimension "window offset must be aligned with compressed texture block size (offset = %A, block size = %A)" offset blockSize

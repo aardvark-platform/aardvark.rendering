@@ -746,6 +746,51 @@ module TextureUpload =
             finally
                 runtime.DeleteTexture(texture)
 
+        // Uploads to windows of a compressed texture whose size is not a multiple of the block size,
+        // where the window reaches a partial edge block from a non-zero offset. Solid colors
+        // compress without loss, so the whole level is compared exactly.
+        let private texture2DCompressedPartialEdge (size : V2i) (windows : Box2i list) (runtime : IRuntime) =
+            for window in windows do
+                use texture = runtime.CreateTexture2D(size, TextureFormat.CompressedRgbaS3tcDxt1)
+
+                try
+                    runtime.Upload(texture, PixImage.solid size C4b.Red)
+                    runtime.Upload(texture, PixImage.solid window.Size C4b.Blue, offset = window.Min)
+
+                    let result = PixImage<byte>(Col.Format.RGBA, size)
+                    runtime.Download(texture, result)
+
+                    let expected = PixImage.solid size C4b.Red
+                    expected.GetMatrix<C4b>().SubMatrix(V2l window.Min, V2l window.Size).Set(C4b.Blue) |> ignore
+                    PixImage.compare V2i.Zero expected result
+
+                with error -> failtestf "window = %A: %O" window error
+
+        // The right edge is partial; the windows end there from non-zero offsets. A partial size
+        // that stops short of the edge is still rejected.
+        let texture2DCompressedPartialRightEdge (runtime : IRuntime) =
+            runtime |> texture2DCompressedPartialEdge (V2i(30, 24)) [
+                Box2i.FromMinAndSize(V2i(8, 4), V2i(22, 12))
+                Box2i.FromMinAndSize(V2i(28, 0), V2i(2, 24))
+            ]
+
+            use texture = runtime.CreateTexture2D(V2i(30, 24), TextureFormat.CompressedRgbaS3tcDxt1)
+            let data = PixImage.solid (V2i(21, 12)) C4b.Blue
+            (fun () -> runtime.Upload(texture, data, offset = V2i(8, 4)))
+            |> expectArgument "offset = [8, 4], size = [21, 12]" "window size must be aligned"
+
+        // The partial edge in Y is the top of the image (y = 0) after the flip.
+        let texture2DCompressedPartialTopEdge (runtime : IRuntime) =
+            runtime |> texture2DCompressedPartialEdge (V2i(24, 30)) [
+                Box2i.FromMinAndSize(V2i(4, 0), V2i(12, 10))
+            ]
+
+        // Both edges are partial and the window reaches both from non-zero offsets.
+        let texture2DCompressedPartialCorner (runtime : IRuntime) =
+            runtime |> texture2DCompressedPartialEdge (V2i(30, 30)) [
+                Box2i.FromMinAndSize(V2i(8, 0), V2i(22, 10))
+            ]
+
         let private uploadAndDownloadTextureNative (runtime : IRuntime) (size : V2i)
                                                    (levels : int) (count : int) (wantMipmap : bool) =
             let expectedLevels = if wantMipmap then Fun.MipmapLevels(size) else 1
@@ -1408,6 +1453,9 @@ module TextureUpload =
             "2D compressed DDS BC4u",                   Cases.texture2DCompressedDDSBC4u
             "2D compressed DDS BC5u",                   Cases.texture2DCompressedDDSBC5u
             "2D compressed subwindow",                  Cases.texture2DCompressedSubwindow
+            "2D compressed partial right edge",         Cases.texture2DCompressedPartialRightEdge
+            "2D compressed partial top edge",           Cases.texture2DCompressedPartialTopEdge
+            "2D compressed partial corner",             Cases.texture2DCompressedPartialCorner
 
             // Uploading BC6/7 is possible on both backends, but there is no
             // easy way to flip these, and unfortunately we want to flip all our textures on upload -_-
