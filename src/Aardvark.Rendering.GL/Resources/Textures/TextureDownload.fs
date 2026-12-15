@@ -4,6 +4,8 @@ open Aardvark.Base
 open Aardvark.Rendering
 open OpenTK.Graphics.OpenGL4
 open Microsoft.FSharp.NativeInterop
+open System
+open System.Runtime.InteropServices
 open System.Runtime.CompilerServices
 open Aardvark.Rendering.GL
 
@@ -112,29 +114,63 @@ module internal TextureDownloadImplementation =
                 flipped.XY
 
             let blockSize = CompressionMode.blockSize mode
+            let bytesPerBlock = CompressionMode.bytesPerBlock mode
+            let levelSize = texture.GetSize(level).XY
 
+            // The blocks covering the window, which the decode expects as a dense grid.
             let alignedOffset = (offset / blockSize) * blockSize
+            let windowBlocks = (mode |> CompressionMode.numberOfBlocks (offset - alignedOffset + size.XY).XYI).XY
+            let alignedSize = min (levelSize - alignedOffset) (windowBlocks * blockSize)
 
-            let alignedSize =
-                let size = offset - alignedOffset + size.XY
-                let blocks = mode |> CompressionMode.numberOfBlocks size.XYI
-                min (texture.GetSize(level) - alignedOffset.XYO) (blocks * blockSize)
+            // GL only accepts a size that is not a block multiple with offset zero and the full size
+            // in that dimension. Where the aligned window ends at a partial edge block, download the
+            // whole level in that dimension instead.
+            let readOffset, readSize =
+                let widen (offset : int) (size : int) (levelSize : int) =
+                    if size % blockSize = 0 then offset, size else 0, levelSize
 
-            let sizeInBytes = mode |> CompressionMode.sizeInBytes alignedSize
+                let ox, sx = widen alignedOffset.X alignedSize.X levelSize.X
+                let oy, sy = widen alignedOffset.Y alignedSize.Y levelSize.Y
+                V2i(ox, oy), V2i(sx, sy)
 
-            let copy (src : nativeint) =
+            let readBlocks = (mode |> CompressionMode.numberOfBlocks readSize.XYI).XY
+            let sizeInBytes = mode |> CompressionMode.sizeInBytes readSize.XYI
+
+            let decode (src : nativeint) =
                 let dstInfo = dstInfo.MirrorY().SubXYWVolume(0L)
                 let offset = offset.XY - alignedOffset
                 BlockCompression.decode mode offset size.XY src dst dstInfo
 
+            let copy (src : nativeint) =
+                let first = (alignedOffset - readOffset) / blockSize
+                let rowBytes = nativeint windowBlocks.X * bytesPerBlock
+                let readRowBytes = nativeint readBlocks.X * bytesPerBlock
+                let src = src + nativeint first.Y * readRowBytes + nativeint first.X * bytesPerBlock
+
+                if readBlocks.X = windowBlocks.X then
+                    decode src
+
+                // Rows were widened, gather the window's blocks into a dense grid first.
+                else
+                    let dense = Marshal.AllocHGlobal(rowBytes * nativeint windowBlocks.Y)
+                    try
+                        for y = 0 to windowBlocks.Y - 1 do
+                            let srcRow = src + nativeint y * readRowBytes
+                            let dstRow = dense + nativeint y * rowBytes
+                            Buffer.MemoryCopy(srcRow, dstRow, int64 rowBytes, int64 rowBytes)
+
+                        decode dense
+                    finally
+                        Marshal.FreeHGlobal dense
+
             let pixelData =
                 PixelData.Compressed {
-                    Size = alignedSize
+                    Size = readSize.XYI
                     SizeInBytes = sizeInBytes
                     Copy = copy
                 }
 
-            downloadPixelData texture level (V3i(alignedOffset, slice)) pixelData
+            downloadPixelData texture level (V3i(readOffset, slice)) pixelData
 
 
         let private downloadNative (texture : Texture) (level : int) (slice : int) (offset : V3i) (size : V3i)

@@ -231,6 +231,51 @@ module TextureDownload =
             let window = Box2i(V2i(40, 87), V2i(251, 126))
             runtime |> texture2DCompressed TextureFormat.CompressedRgRgtc2 "data/bc5.dds" (Some window)
 
+        // Downloads windows of a compressed texture whose size is not a multiple of the block size
+        // and compares them with the same crop of the whole level. Both decode the same blocks, so
+        // the results must match exactly. GL only accepts a partial block size in a dimension with
+        // offset zero and the full size, so windows that reach a partial edge block from a non-zero
+        // offset are the interesting case.
+        let private texture2DCompressedPartialEdge (size : V2i) (windows : Box2i list) (runtime : IRuntime) =
+            runtime |> requireExtensionGL ["GL_ARB_get_texture_sub_image"]
+
+            use texture = runtime.CreateTexture2D(size, TextureFormat.CompressedRgbaS3tcDxt5)
+            runtime.Upload(texture, PixImage.random8ui size)
+
+            let level = texture.Download().AsPixImage<uint8>()
+
+            for window in windows do
+                let result = texture.Download(region = window).AsPixImage<uint8>()
+                Expect.equal result.Size window.Size $"Unexpected size (window = {window})"
+
+                let reference = PixImage.cropped window level
+                try PixImage.compare V2i.Zero reference result
+                with error -> failtestf "window = %A: %s" window error.Message
+
+        // The right edge is partial; the windows end there from non-zero offsets.
+        let texture2DCompressedPartialRightEdge (runtime : IRuntime) =
+            runtime |> texture2DCompressedPartialEdge (V2i(30, 24)) [
+                Box2i.FromMinAndSize(V2i(8, 4), V2i(22, 12))
+                Box2i.FromMinAndSize(V2i(5, 3), V2i(25, 9))
+                Box2i.FromMinAndSize(V2i(28, 0), V2i(2, 24))
+            ]
+
+        // The bottom edge in GL coordinates is partial, which is the top of the image (y = 0)
+        // after the flip; the windows start there and end above the bottom of the image.
+        let texture2DCompressedPartialTopEdge (runtime : IRuntime) =
+            runtime |> texture2DCompressedPartialEdge (V2i(24, 30)) [
+                Box2i.FromMinAndSize(V2i(4, 0), V2i(12, 10))
+                Box2i.FromMinAndSize(V2i(3, 0), V2i(17, 2))
+            ]
+
+        // Both edges are partial; windows reach both from non-zero offsets, or one of them.
+        let texture2DCompressedPartialCorner (runtime : IRuntime) =
+            runtime |> texture2DCompressedPartialEdge (V2i(30, 30)) [
+                Box2i.FromMinAndSize(V2i(8, 0), V2i(22, 10))
+                Box2i.FromMinAndSize(V2i(9, 0), V2i(21, 30))
+                Box2i.FromMinAndSize(V2i(0, 0), V2i(30, 7))
+            ]
+
 
         let textureCubeMipmapped (runtime : IRuntime) =
             let levels = 3
@@ -617,16 +662,19 @@ module TextureDownload =
             "2D level subwindow",     Cases.texture2DSubwindow
             "2D array mipmapped",     Cases.texture2DArrayMipmapped
 
-            "2D compressed BC1",            Cases.texture2DCompressedBC1
-            "2D compressed BC1 subwindow",  Cases.texture2DCompressedBC1Subwindow
-            "2D compressed BC2",            Cases.texture2DCompressedBC2
-            "2D compressed BC2 subwindow",  Cases.texture2DCompressedBC2Subwindow
-            "2D compressed BC3",            Cases.texture2DCompressedBC3
-            "2D compressed BC3 subwindow",  Cases.texture2DCompressedBC3Subwindow
-            "2D compressed BC4u",           Cases.texture2DCompressedBC4u
-            "2D compressed BC4u subwindow", Cases.texture2DCompressedBC4uSubwindow
-            "2D compressed BC5u",           Cases.texture2DCompressedBC5u
-            "2D compressed BC5u subwindow", Cases.texture2DCompressedBC5uSubwindow
+            "2D compressed BC1",                Cases.texture2DCompressedBC1
+            "2D compressed BC1 subwindow",      Cases.texture2DCompressedBC1Subwindow
+            "2D compressed BC2",                Cases.texture2DCompressedBC2
+            "2D compressed BC2 subwindow",      Cases.texture2DCompressedBC2Subwindow
+            "2D compressed BC3",                Cases.texture2DCompressedBC3
+            "2D compressed BC3 subwindow",      Cases.texture2DCompressedBC3Subwindow
+            "2D compressed BC4u",               Cases.texture2DCompressedBC4u
+            "2D compressed BC4u subwindow",     Cases.texture2DCompressedBC4uSubwindow
+            "2D compressed BC5u",               Cases.texture2DCompressedBC5u
+            "2D compressed BC5u subwindow",     Cases.texture2DCompressedBC5uSubwindow
+            "2D compressed partial right edge", Cases.texture2DCompressedPartialRightEdge
+            "2D compressed partial top edge",   Cases.texture2DCompressedPartialTopEdge
+            "2D compressed partial corner",     Cases.texture2DCompressedPartialCorner
 
             "Cube mipmapped",         Cases.textureCubeMipmapped
             "Cube array mipmapped",   Cases.textureCubeArrayMipmapped

@@ -2,6 +2,7 @@
 - Fixed stencil downloads into an existing matrix writing only the low byte.
 - Uploads to depth, stencil and depth-stencil textures or non-color aspects throw an `ArgumentException`; fill such textures by rendering or clearing.
 - The general texture download supports depth and stencil textures (float32 and int32 gray data).
+- [GL] Fixed downloads of compressed texture windows that end at a partial edge block.
 
 ### 5.7.0-prerelease0001
 - [Vulkan] Reworked loading of Vulkan library
