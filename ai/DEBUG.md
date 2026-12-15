@@ -47,14 +47,14 @@ Source: [src/Aardvark.Rendering.GL/Core/Config.fs](../src/Aardvark.Rendering.GL/
 
 ### 2.1 DebugLevel Presets
 
-| Level | DebugOutput | ErrorFlagCheck | PrintShaderCode | DebugLabels | DebugRenderTasks |
+| Level | DebugOutput | ErrorReporting | PrintShaderCode | DebugLabels | DebugRenderTasks |
 |-------|-------------|----------------|-----------------|-------------|------------------|
 | None | Disabled | Disabled | No | No | No |
 | Minimal | Warnings/Errors | PrintError | No | No | No |
 | Normal | Low severity+ | ThrowOnError | Yes | Yes | No |
 | Full | All messages | ThrowOnError | Yes | Yes | Yes |
 
-`Full` also enables `DebugComputeTasks`; `Minimal` and above enable `DoubleAttributePerformanceWarning`.
+`Full` also enables `DebugComputeTasks`; `Minimal` and above enable `DoubleAttributePerformanceWarning`. `Robustness` is off in all presets.
 
 ### 2.2 Fine-Grained DebugConfig
 
@@ -67,8 +67,11 @@ type DebugConfig =
         // RenderDoc/Nsight resource naming
         DebugLabels : bool
 
-        // Error checking mode
-        ErrorFlagCheck : ErrorFlagCheck
+        // Error reporting mode
+        ErrorReporting : ErrorReporting
+
+        // Robust context: bounded accesses, GPU reset notification (GLFW only)
+        Robustness : bool
 
         // Print GL calls during render task execution
         DebugRenderTasks : bool
@@ -84,10 +87,15 @@ type DebugConfig =
     }
 ```
 
-**ErrorFlagCheck modes:**
-- `Disabled`: No error checking (production)
+**ErrorReporting modes:**
+- `Disabled`: No error checking, and GLFW applications request a no-error context (`KHR_no_error`) where errors are undefined behavior (production)
+- `Ignore`: No error checking, but a regular context that still generates errors
 - `PrintError`: Log errors without exceptions
 - `ThrowOnError`: Raise exception on GL errors (recommended for development)
+
+A no-error context cannot be a debug or robust context. With debug output or `Robustness` enabled, or without driver support, `Disabled` silently behaves like `Ignore`; missing driver support only shows in the startup probe report (`Report` verbosity 2).
+
+**Robustness:** requests a robust context in GLFW applications. Out-of-bounds buffer and texture accesses get defined results, and `GetGraphicsResetStatus` reports GPU resets. Where the platform has no robust context creation (no WGL, GLX or EGL robustness extension, e.g. AMD on Windows), GLFW silently creates a regular context; this only shows in the startup probe report (`Report` verbosity 2). Use it for applications that handle context loss or render untrusted content; it is off in all presets because bounded accesses can hide out-of-bounds bugs and it rules out a no-error context.
 
 **Custom configuration example:**
 
@@ -95,7 +103,7 @@ type DebugConfig =
 let customDebug = {
     DebugConfig.None with
         PrintShaderCode = true
-        ErrorFlagCheck = ErrorFlagCheck.ThrowOnError
+        ErrorReporting = ErrorReporting.ThrowOnError
         DebugLabels = true
 }
 let runtime = new GL.Runtime(customDebug)
@@ -492,7 +500,7 @@ let runtime = new Runtime(DebugLevel.Full)
 let customDebug = {
     DebugConfig.None with
         PrintShaderCode = true
-        ErrorFlagCheck = ErrorFlagCheck.ThrowOnError
+        ErrorReporting = ErrorReporting.ThrowOnError
 }
 ```
 
@@ -507,7 +515,8 @@ let customDebug = {
 | `PrintShaderCode` | Both | Print GLSL during compilation | None (one-time) |
 | `DebugLabels` | Both | RenderDoc/Nsight resource names | Negligible |
 | `DebugOutput` (GL) | GL | GL_KHR_debug callbacks | Low (async) to High (sync) |
-| `ErrorFlagCheck` (GL) | GL | GL error flag checking | Low to Medium |
+| `ErrorReporting` (GL) | GL | GL error checking, no-error context when `Disabled` | Low to Medium |
+| `Robustness` (GL) | GL | Robust context with GPU reset notification (GLFW) | Low (bounds checks) |
 | `DebugRenderTasks` (GL) | GL | Log GL calls during rendering | High |
 | `ValidationLayer` (Vulkan) | Vulkan | Vulkan validation features | Medium to High |
 | `DebugReport` (Vulkan) | Vulkan | Validation callback verbosity (`Verbosity`, `BreakOnError`, `TraceObjectHandles`) | Low to Medium |
@@ -523,7 +532,7 @@ let customDebug = {
 |---------|------|---------|--------|------|
 | **OpenGL** |
 | DebugOutput | Disabled | Warnings/Errors | Low severity+ | All messages |
-| ErrorFlagCheck | Disabled | PrintError | ThrowOnError | ThrowOnError |
+| ErrorReporting | Disabled | PrintError | ThrowOnError | ThrowOnError |
 | PrintShaderCode | No | No | Yes | Yes |
 | DebugLabels | No | No | Yes | Yes |
 | DebugRenderTasks | No | No | No | Yes |
@@ -563,7 +572,7 @@ Registered variables: `AARDVARK_OIT` and `AARDVARK_OIT_ABUFFER_DEBUG` (transpare
 | 4 | RenderDoc shows "Unnamed Buffer" | Set `DebugLabels = true` and assign `resource.Name` property |
 | 5 | Nsight can't step through shader source | Set `GenerateShaderDebugInfo = true` + `OptimizeShaders = false` (Vulkan) |
 | 6 | Validation errors flood console | Lower `DebugReport.Verbosity` to `Warning` or `Error` |
-| 7 | GL errors not raising exceptions | Check `ErrorFlagCheck = ThrowOnError` not `PrintError` |
+| 7 | GL errors not raising exceptions | Check `ErrorReporting = ThrowOnError` not `PrintError` |
 | 8 | Debug config ignored after startup | DebugConfig must be set before runtime creation; cannot change after constructor |
 
 ---

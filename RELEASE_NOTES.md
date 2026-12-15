@@ -4,6 +4,8 @@
 - The general texture download supports depth and stencil textures (float32 and int32 gray data).
 - [GL] Fixed downloads of compressed texture windows that end at a partial edge block.
 - Compressed uploads accept windows that end at a partial edge block.
+- [GL] Renamed `ErrorFlagCheck` to `ErrorReporting` (values renumbered) and added `ErrorReporting.Ignore` (no error checks, regular context). GLFW requests a no-error context only for `Disabled` without debug output and robustness, and the context probes now check the created context. Removed `RuntimeConfig.AllowNoErrorContext`.
+- [GL] Added `DebugConfig.Robustness` for robust GLFW contexts, off by default. GLFW contexts were robust before and no longer are.
 
 ### 5.7.0-prerelease0001
 - [Vulkan] Reworked loading of Vulkan library

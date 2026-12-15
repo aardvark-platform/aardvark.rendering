@@ -49,7 +49,7 @@ win.Run()
 
 **Initialization sequence**:
 1. Probes OpenGL versions from `RuntimeConfig.MajorVersion.MinorVersion` (4.6, or 4.1 on macOS) down to 3.3 by creating offscreen windows
-2. Queries `KHR_no_error` and debug-context support; a no-error context is used when `ErrorFlagCheck` is disabled
+2. Queries no-error, debug-context and robustness support, each with its own offscreen window whose context flags are read back (GLFW silently creates a regular context when the platform cannot honor a hint, so window creation alone proves nothing); a no-error context is requested only when `ErrorReporting` is `Disabled`, debug output is off and `Robustness` is off, because drivers reject or ignore no-error together with a debug or robust context
 3. Creates resource context (first window becomes parent)
 4. Installs OpenTK context delegate for GLFW interop
 

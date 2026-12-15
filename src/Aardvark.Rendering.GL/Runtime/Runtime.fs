@@ -72,7 +72,7 @@ type Runtime(debug : IDebugConfig) =
         ctx <- context
         manager <- new ResourceManager(context, None)
 
-        GL.CheckErrors <- debug.ErrorFlagCheck
+        GL.CheckErrors <- debug.ErrorReporting
 
         Operators.using context.ResourceLock (fun _ ->
 

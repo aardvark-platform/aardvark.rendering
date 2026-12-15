@@ -51,13 +51,13 @@ module Error =
 
         /// Gets the value of the GL error flag and logs it
         /// with the given message string if it is not equal to GL_NO_ERROR.
-        /// Throws an exception after logging if DebugConfig.ErrorFlagCheck = ThrowOnError.
-        /// Does nothing if DebugConfig.ErrorFlagCheck = Disabled.
+        /// Throws an exception after logging if DebugConfig.ErrorReporting = ThrowOnError.
+        /// Does nothing if DebugConfig.ErrorReporting = Disabled | Ignore.
         static member Check str =
             let mode = GL.CheckErrors
 
-            if mode <> ErrorFlagCheck.Disabled then
-                let throwOnError = (mode = ErrorFlagCheck.ThrowOnError)
+            if mode > ErrorReporting.Ignore then
+                let throwOnError = (mode = ErrorReporting.ThrowOnError)
                 GL.Check(str, throwOnError)
 
         /// Gets the value of the GL error flag and throws an exception

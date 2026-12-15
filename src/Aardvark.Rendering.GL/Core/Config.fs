@@ -106,27 +106,23 @@ module RuntimeConfig =
     /// </summary>
     let mutable AllowConcurrentResourceAccess = false
 
-    /// <summary>
-    /// Determines whether a context is created as a no-error context (KHR_no_error) where the driver supports it and
-    /// error checks are disabled (ErrorFlagCheck.Disabled). Such a context is created with reset notification
-    /// (LOSE_CONTEXT_ON_RESET) too, but KHR_no_error leaves undefined whether a reset is reported in it. Set to false
-    /// to have GetGraphicsResetStatus report a lost context. Respected by Aardvark.Application.Slim.GL.
-    /// Default is true.
-    /// </summary>
-    let mutable AllowNoErrorContext = true
-
 
 /// Reporting modes for OpenGL errors.
-type ErrorFlagCheck =
-
-    /// Do not check for errors.
+type ErrorReporting =
+    /// OpenGL will not report errors apart from out-of-memory errors (KHR_no_error), errors cause
+    /// undefined behavior instead. A no-error context cannot be a debug or robust context, so this
+    /// behaves like Ignore if debug output or robustness is enabled, or if the driver does not support
+    /// no-error contexts. Only GLFW applications request no-error contexts.
     | Disabled     = 0
 
+    /// OpenGL will report errors normally but the application does not check for them.
+    | Ignore       = 1
+
     /// Log errors without throwing any exception.
-    | PrintError   = 1
+    | PrintError   = 2
 
     /// Throw an exception on errors.
-    | ThrowOnError = 2
+    | ThrowOnError = 3
 
 type DebugOutputSeverity =
     | Notification = 0
@@ -166,8 +162,14 @@ type DebugConfig =
         /// Output debug markers and labels that can be viewed in debugging tools like RenderDoc or NVIDIA Nsight.
         DebugLabels : bool
 
-        /// Determines if and how OpenGL error flags are checked and reported.
-        ErrorFlagCheck : ErrorFlagCheck
+        /// Determines if and how OpenGL errors are checked and reported.
+        ErrorReporting : ErrorReporting
+
+        /// Request a robust context (GLFW applications only). Out-of-bounds buffer and texture accesses
+        /// then have defined results, and GPU resets are reported by GetGraphicsResetStatus
+        /// (LOSE_CONTEXT_ON_RESET where supported, NO_RESET_NOTIFICATION otherwise). A robust context
+        /// cannot be a no-error context, see ErrorReporting.Disabled.
+        Robustness : bool
 
         /// Print OpenGL calls when a render task is run.
         DebugRenderTasks : bool
@@ -189,8 +191,9 @@ type DebugConfig =
     /// Disables all debugging functionality.
     static member None =
         { DebugOutput                       = None
-          ErrorFlagCheck                    = ErrorFlagCheck.Disabled
+          ErrorReporting                    = ErrorReporting.Disabled
           DebugLabels                       = false
+          Robustness                        = false
           DebugRenderTasks                  = false
           DebugComputeTasks                 = false
           PrintShaderCode                   = false
@@ -200,14 +203,14 @@ type DebugConfig =
     static member Minimal =
         { DebugConfig.None with
             DebugOutput                       = Some DebugOutputConfig.Minimal
-            ErrorFlagCheck                    = ErrorFlagCheck.PrintError
+            ErrorReporting                    = ErrorReporting.PrintError
             DoubleAttributePerformanceWarning = true }
 
     /// OpenGL errors raise an exception, debug output reports all messages but information, shader code is printed.
     static member Normal =
         { DebugConfig.Minimal with
             DebugOutput     = Some DebugOutputConfig.Normal
-            ErrorFlagCheck  = ErrorFlagCheck.ThrowOnError
+            ErrorReporting  = ErrorReporting.ThrowOnError
             DebugLabels     = true
             PrintShaderCode = true }
 
@@ -244,4 +247,4 @@ module internal GLCheckErrorsConfig =
 
         /// Internal global variable that is read by GL.Check() and set depending
         /// on the debug config when the runtime is created.
-        let mutable CheckErrors = ErrorFlagCheck.Disabled
+        let mutable CheckErrors = ErrorReporting.Disabled

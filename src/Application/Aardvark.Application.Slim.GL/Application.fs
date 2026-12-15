@@ -20,21 +20,56 @@ module private OpenGL =
     open System
     open FSharp.Data.Adaptive
 
-    let mutable version = System.Version(3,3)
+    let mutable version = Version(3, 3)
     let mutable supportsNoError = false
     let mutable supportsDebugContext = false
+    let mutable supportedRobustness = Robustness.LoseContextOnReset
 
-    let private tryCreateOffscreenWindow (version : Version) (debugContext : bool) (useNoError : bool) (glfw : Glfw) =
+    // GLFW silently ignores context hints the platform cannot honor (e.g. robustness without
+    // WGL_ARB_create_context_robustness) and creates a regular context, so the probes check the flags of the
+    // created context. OpenTK's entry points are only loaded when the first surface is created, after the
+    // probes, so glGetIntegerv is looked up through GLFW.
+    [<UnmanagedFunctionPointer(CallingConvention.Winapi)>]
+    type private GetIntegervDel = delegate of GetPName * byref<All> -> unit
+
+    type Glfw with
+        member glfw.GetInteger(window : nativeptr<WindowHandle>, pname : GetPName) =
+            let previous = glfw.GetCurrentContext()
+            glfw.MakeContextCurrent window
+
+            try
+                let getIntegerv =
+                    glfw.GetProcAddress "glGetIntegerv"
+                    |> Marshal.GetDelegateForFunctionPointer<GetIntegervDel>
+
+                let mutable value = All.False
+                getIntegerv.Invoke(pname, &value)
+                value
+
+            finally
+                glfw.MakeContextCurrent previous
+
+        member glfw.HasContextFlag(window : nativeptr<WindowHandle>, flag : All) =
+            glfw.GetInteger(window, GetPName.ContextFlags) &&& flag = flag
+
+    /// Creates an invisible window with the given context hints and returns the result of the given check
+    /// on it, or false if the window cannot be created.
+    let private tryCreateOffscreenWindow (check : nativeptr<WindowHandle> -> bool)
+                                         (version : Version) (debugContext : bool) (useNoError : bool)
+                                         (robustness : Robustness) (glfw : Glfw) =
         glfw.DefaultWindowHints()
         glfw.WindowHint(WindowHintClientApi.ClientApi, ClientApi.OpenGL)
         glfw.WindowHint(WindowHintInt.ContextVersionMajor, version.Major)
         glfw.WindowHint(WindowHintInt.ContextVersionMinor, version.Minor)
         glfw.WindowHint(WindowHintBool.OpenGLDebugContext, debugContext)
         glfw.WindowHint(WindowHintBool.ContextNoError, useNoError)
-        glfw.WindowHint(WindowHintRobustness.ContextRobustness, Robustness.LoseContextOnReset)
+        glfw.WindowHint(WindowHintRobustness.ContextRobustness, robustness)
         glfw.WindowHint(WindowHintBool.OpenGLForwardCompat, true)
         glfw.WindowHint(WindowHintOpenGlProfile.OpenGlProfile, OpenGlProfile.Core)
         glfw.WindowHint(WindowHintBool.Visible, false)
+
+        // Discard any pending error, so an error read after a failed probe belongs to this window.
+        glfw.GetError() |> ignore
 
         let w =
             try glfw.CreateWindow(1, 1, "", NativePtr.zero, NativePtr.zero)
@@ -43,24 +78,47 @@ module private OpenGL =
         if w = NativePtr.zero then
             false
         else
-            glfw.DestroyWindow w
-            true
+            try check w
+            finally glfw.DestroyWindow w
+
+    /// Probes a context feature: creates a window with the given hints and checks whether the created context
+    /// has the feature. If not, the error is the GLFW error of the failed window creation, or NoError when the
+    /// context was created without the feature (GLFW ignores hints the platform cannot honor).
+    let private probe (check : nativeptr<WindowHandle> -> bool)
+                      (version : Version) (debugContext : bool) (useNoError : bool) (robustness : Robustness) (glfw : Glfw) =
+        if glfw |> tryCreateOffscreenWindow check version debugContext useNoError robustness then
+            Result.Ok ()
+        else
+            let error, _ = glfw.GetError()
+            Result.Error error
 
     let queryNoErrorSupport (version : Version) (glfw : Glfw) =
-        if tryCreateOffscreenWindow version false true glfw then
-            true
-        else
-            let error, _ = glfw.GetError()
-            Report.Line(2, $"OpenGL does not support KHR_no_error ({error})")
-            false
+        let check window = glfw.HasContextFlag(window, All.ContextFlagNoErrorBit)
+        glfw |> probe check version false true Robustness.NoRobustness
 
     let queryDebugContextSupport (version : Version) (glfw : Glfw) =
-        if tryCreateOffscreenWindow version true false glfw then
-            true
-        else
-            let error, _ = glfw.GetError()
-            Report.Line(2, $"OpenGL does not support debug context ({error})")
-            false
+        let check window = glfw.HasContextFlag(window, All.ContextFlagDebugBit)
+        glfw |> probe check version true false Robustness.NoRobustness
+
+    let queryRobustnessSupport (robustness : Robustness) (version : Version) (glfw : Glfw) =
+        let check (window : nativeptr<WindowHandle>) =
+            let robustAccess = glfw.HasContextFlag(window, All.ContextFlagRobustAccessBit)
+
+            if robustness = Robustness.LoseContextOnReset then
+                robustAccess && glfw.GetInteger(window, GetPName.ResetNotificationStrategy) = All.LoseContextOnReset
+            else
+                robustAccess
+
+        glfw |> probe check version false false robustness
+
+    /// Returns the first supported robustness strategy, or why the preferred one is not supported.
+    let querySupportedRobustness (version : Version) (glfw : Glfw) =
+        match glfw |> queryRobustnessSupport Robustness.LoseContextOnReset version with
+        | Result.Ok () -> Result.Ok Robustness.LoseContextOnReset
+        | Result.Error reason ->
+            match glfw |> queryRobustnessSupport Robustness.NoResetNotification version with
+            | Result.Ok () -> Result.Ok Robustness.NoResetNotification
+            | Result.Error _ -> Result.Error reason
 
     let initVersion (glfw : Glfw) =
         let defaultVersion = Version(Config.MajorVersion, Config.MinorVersion)
@@ -81,21 +139,43 @@ module private OpenGL =
             versions
             |> List.skipWhile ((<>) defaultVersion)
             |> List.tryFind (fun v ->
-                if tryCreateOffscreenWindow v false false glfw then
-                    Log.line "OpenGL %A working" v
+                if tryCreateOffscreenWindow (fun _ -> true) v false false Robustness.NoRobustness glfw then
                     true
                 else
                     let error, _ = glfw.GetError()
                     Log.warn "OpenGL %A not working: %A" v error
                     false
-
             )
+
         match best with
         | Some b ->
+            Report.Begin $"OpenGL {b} working"
             version <- b
-            supportsNoError <- glfw |> queryNoErrorSupport b
-            supportsDebugContext <- glfw |> queryDebugContextSupport b
-        | None -> failwith "no compatible OpenGL version found"
+
+            let noError = glfw |> queryNoErrorSupport b
+            let debugContext = glfw |> queryDebugContextSupport b
+            let robustness = glfw |> querySupportedRobustness b
+
+            let report (feature : string) (result : Result<string, Silk.NET.GLFW.ErrorCode>) =
+                let feature = $"{feature}:".PadRight 11
+                match result with
+                | Result.Ok value -> Report.Line(2, $"{feature} {value}")
+                | Result.Error error ->
+                    let reason = if error = Silk.NET.GLFW.ErrorCode.NoError then "" else $" ({error})"
+                    Report.Line(2, $"{feature} not supported{reason}")
+
+            report "Debug" (debugContext |> Result.map (fun () -> "supported"))
+            report "No Error" (noError |> Result.map (fun () -> "supported"))
+            report "Robustness" (robustness |> Result.map (fun r -> $"supported ({r})"))
+
+            supportsNoError <- Result.isOk noError
+            supportsDebugContext <- Result.isOk debugContext
+            supportedRobustness <- robustness |> Result.defaultValue Robustness.NoRobustness
+
+            Report.End() |> ignore
+
+        | None ->
+            failwith "no compatible OpenGL version found"
 
     type MyWindowInfo(win : nativeptr<WindowHandle>) =
         let mutable win = win
@@ -395,9 +475,6 @@ module private OpenGL =
         }
 
     let getInterop (debug : DebugConfig) =
-        let disableErrorChecks =
-            debug.ErrorFlagCheck = ErrorFlagCheck.Disabled
-
         let getCurrentContext = typeof<GraphicsContext>.GetField("GetCurrentContext", BindingFlags.NonPublic ||| BindingFlags.Static)
         let mutable getCurrentContextDelegate = null
 
@@ -428,6 +505,23 @@ module private OpenGL =
                 createSurface (runtime :?> _) cfg glfw win
 
             override _.WindowHints(cfg: WindowConfig, glfw: Glfw) =
+                let debugContext =
+                    debug.DebugOutput.IsSome && supportsDebugContext
+
+                let robustness =
+                    if debug.Robustness then
+                        supportedRobustness
+                    else
+                        Robustness.NoRobustness
+
+                // A no-error context cannot be a debug or robust context. The requested settings decide, not
+                // what the platform supports: debug output and robustness both ask for defined behavior on
+                // errors, which a no-error context does not give, even where the debug or robust context
+                // itself is unavailable.
+                let noError =
+                    debug.ErrorReporting = ErrorReporting.Disabled && supportsNoError &&
+                    not debug.Robustness && debug.DebugOutput.IsNone
+
                 glfw.WindowHint(WindowHintClientApi.ClientApi, ClientApi.OpenGL)
                 glfw.WindowHint(WindowHintInt.ContextVersionMajor, version.Major)
                 glfw.WindowHint(WindowHintInt.ContextVersionMinor, version.Minor)
@@ -442,12 +536,12 @@ module private OpenGL =
                 glfw.WindowHint(WindowHintInt.AlphaBits, 8)
                 glfw.WindowHint(WindowHintInt.RefreshRate, mode.RefreshRate)
                 glfw.WindowHint(WindowHintOpenGlProfile.OpenGlProfile, OpenGlProfile.Core)
-                glfw.WindowHint(WindowHintRobustness.ContextRobustness, Robustness.LoseContextOnReset)
+                glfw.WindowHint(WindowHintRobustness.ContextRobustness, robustness)
                 glfw.WindowHint(WindowHintBool.OpenGLForwardCompat, true)
                 glfw.WindowHint(WindowHintBool.DoubleBuffer, true)
                 glfw.WindowHint(WindowHintBool.Stereo, cfg.stereo)
-                glfw.WindowHint(WindowHintBool.OpenGLDebugContext, debug.DebugOutput.IsSome && supportsDebugContext)
-                glfw.WindowHint(WindowHintBool.ContextNoError, disableErrorChecks && supportsNoError && RuntimeConfig.AllowNoErrorContext)
+                glfw.WindowHint(WindowHintBool.OpenGLDebugContext, debugContext)
+                glfw.WindowHint(WindowHintBool.ContextNoError, noError)
                 glfw.WindowHint(WindowHintBool.SrgbCapable, false)
                 glfw.WindowHint(WindowHintBool.ScaleToMonitor, true)
                 glfw.WindowHint(WindowHintInt.Samples, if cfg.samples = 1 then 0 else cfg.samples)

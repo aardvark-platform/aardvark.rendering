@@ -1,6 +1,5 @@
 ﻿namespace Aardvark.Rendering.Tests.Other
 
-open Aardvark.Rendering
 open Aardvark.Rendering.GL
 open Aardvark.Rendering.Tests
 open Expecto
@@ -10,47 +9,74 @@ module ContextFlags =
 
     module Cases =
 
-        let private resetNotificationStrategy = unbox<GetPName> 0x8256 // GL_RESET_NOTIFICATION_STRATEGY
-        let private loseContextOnReset = 0x8252                         // GL_LOSE_CONTEXT_ON_RESET
-        let private noErrorBit = 0x8                                    // GL_CONTEXT_FLAG_NO_ERROR_BIT
+        /// The context flags and reset notification strategy of a GLFW context created with the given debug
+        /// configuration, and whether the driver supports no-error and robust contexts.
+        let private read (debug : DebugConfig) =
+            use app = TestApplication.create' debug (TestBackend.GL Framework.GLFW)
+            let ctx = (unbox<Runtime> app.Runtime).Context
 
-        /// The context flags and reset notification strategy of a GLFW context created with error checks disabled.
-        let private read (allowNoError : bool) =
-            let allowed = RuntimeConfig.AllowNoErrorContext
-            RuntimeConfig.AllowNoErrorContext <- allowNoError
+            let result =
+                use __ = ctx.ResourceLock
+                let flags = GL.GetInteger(GetPName.ContextFlags)
+                let strategy = GL.GetInteger(GetPName.ResetNotificationStrategy)
+                // GLFW only applies the no-error and robustness hints where the platform has one of the
+                // corresponding context creation extensions. The extension query needs a current context,
+                // which the resource lock provides.
+                let platformSupports (extensions : string list) =
+                    let glfw = Silk.NET.GLFW.Glfw.GetApi()
+                    extensions |> List.exists glfw.ExtensionSupported
 
-            try
-                use app = TestApplication.create' DebugLevel.None (TestBackend.GL Framework.GLFW)
-                let ctx = (unbox<Runtime> app.Runtime).Context
+                let noErrorSupported =
+                    ctx.Driver.extensions |> Set.contains "GL_KHR_no_error" &&
+                    platformSupports [ "WGL_ARB_create_context_no_error"
+                                       "GLX_ARB_create_context_no_error"
+                                       "EGL_KHR_create_context_no_error" ]
 
-                let result =
-                    use __ = ctx.ResourceLock
-                    let flags = GL.GetInteger(GetPName.ContextFlags)
-                    let strategy = GL.GetInteger resetNotificationStrategy
-                    let noErrorSupported = ctx.Driver.extensions |> Set.contains "GL_KHR_no_error"
-                    flags, strategy, noErrorSupported
+                let robustnessSupported =
+                    platformSupports [ "WGL_ARB_create_context_robustness"
+                                       "GLX_ARB_create_context_robustness"
+                                       "EGL_EXT_create_context_robustness" ]
+                flags, strategy, noErrorSupported, robustnessSupported
 
-                app.Complete()
-                result
+            app.Complete()
+            result
 
-            finally
-                RuntimeConfig.AllowNoErrorContext <- allowed
+        let private hasFlag (bit : All) (flags : int) =
+            flags &&& int bit <> 0
 
-        let noErrorByDefault() =
-            let flags, strategy, noErrorSupported = read true
-            Expect.equal strategy loseContextOnReset "Reset notification strategy"
-            Expect.equal (flags &&& noErrorBit <> 0) noErrorSupported $"No-error flag (context flags 0x%X{flags})"
+        // With errors disabled and nothing that excludes it, the context is a no-error context where supported.
+        let noErrorWhenDisabled() =
+            let flags, strategy, noErrorSupported, _ = read DebugConfig.None
+            Expect.equal (hasFlag All.ContextFlagNoErrorBit flags) noErrorSupported $"No-error flag (context flags 0x%X{flags})"
+            Expect.isFalse (hasFlag All.ContextFlagRobustAccessBit flags) $"Robust access flag (context flags 0x%X{flags})"
+            Expect.equal strategy (int All.NoResetNotification) "Reset notification strategy"
 
+        // A robust context cannot be a no-error context.
         let robustWithoutNoError() =
-            let flags, strategy, _ = read false
-            Expect.equal strategy loseContextOnReset "Reset notification strategy"
-            Expect.equal (flags &&& noErrorBit) 0 $"No-error flag (context flags 0x%X{flags})"
+            let flags, strategy, _, robustnessSupported = read { DebugConfig.None with Robustness = true }
+            Expect.isFalse (hasFlag All.ContextFlagNoErrorBit flags) $"No-error flag (context flags 0x%X{flags})"
+            Expect.equal (hasFlag All.ContextFlagRobustAccessBit flags) robustnessSupported $"Robust access flag (context flags 0x%X{flags}, reset strategy 0x%X{strategy})"
 
-    // Each case creates the application it reads, with error checks disabled: prepareCasesFor would create one with
-    // the tests' debug configuration around it, and disposing either terminates GLFW for both.
+            if robustnessSupported then
+                Expect.equal strategy (int All.LoseContextOnReset) "Reset notification strategy"
+
+        // A debug context cannot be a no-error context.
+        let debugWithoutNoError() =
+            let flags, _, _, _ = read { DebugConfig.None with DebugOutput = Some DebugOutputConfig.Minimal }
+            Expect.isFalse (hasFlag All.ContextFlagNoErrorBit flags) $"No-error flag (context flags 0x%X{flags})"
+
+        // Errors that are only ignored are still generated, so the context is not a no-error context.
+        let ignoreWithoutNoError() =
+            let flags, _, _, _ = read { DebugConfig.None with ErrorReporting = ErrorReporting.Ignore }
+            Expect.isFalse (hasFlag All.ContextFlagNoErrorBit flags) $"No-error flag (context flags 0x%X{flags})"
+
+    // Each case creates the application it reads, with its own debug configuration: prepareCasesFor would create one
+    // with the tests' debug configuration around it, and disposing either terminates GLFW for both.
     let tests (target : TestTarget) =
         testList "Context flags" [
             if target = TestTarget.GLFW then
-                testCase "No-error context with checks disabled" Cases.noErrorByDefault     |> testSequenced
-                testCase "Robust context without no-error"       Cases.robustWithoutNoError |> testSequenced
+                testCase "No-error context with errors disabled"   Cases.noErrorWhenDisabled  |> testSequenced
+                testCase "Robust context without no-error"         Cases.robustWithoutNoError |> testSequenced
+                testCase "Debug context without no-error"          Cases.debugWithoutNoError  |> testSequenced
+                testCase "No no-error context with errors ignored" Cases.ignoreWithoutNoError |> testSequenced
         ]
