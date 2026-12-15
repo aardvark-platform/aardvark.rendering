@@ -60,6 +60,13 @@ module ImageDownloadExtensions =
                     NativePtr.write dst (NativePtr.read src)
                 )
 
+            // Widens uint8 stencil values to the int elements of the target.
+            let copyStencil (src : nativeint) (dst : NativeMatrix<int>) =
+                (src, dst) ||> iter2<uint8, int> (fun src dst ->
+                    let dst : nativeptr<int> = NativePtr.cast dst
+                    NativePtr.write dst (int (NativePtr.read src))
+                )
+
             let inline copyUnsignedNormalized (maxValue : ^T) (src : nativeint) (dst : NativeMatrix<'U>) =
                 (src, dst) ||> iter2< ^T, 'U> (fun src dst ->
                     let src : nativeptr< ^T> = NativePtr.cast src
@@ -188,21 +195,15 @@ module ImageDownloadExtensions =
                 downloadLevelCompressed mode offset size src dst device
 
 
-        let downloadLevelDepthStencil (offset : V2i) (src : ImageSubresource) (dst : Matrix<'T>) (device : Device) =
+        // Copies the window of a depth or stencil subresource to a readback buffer and passes
+        // the mapped buffer to the given function, which writes the target.
+        let private downloadDepthStencilBuffer (offset : V2i) (src : ImageSubresource) (size : V2i)
+                                               (texelSize : int) (write : nativeint -> unit) (device : Device) =
             if src.Aspect <> TextureAspect.Depth && src.Aspect <> TextureAspect.Stencil then
                 failf "cannot download level of subresource with aspect %A (must be Depth or Stencil)" src.Aspect
 
-            let size = V2i dst.Size
-
             let offset =
                 V2i(offset.X, src.Size.Y - offset.Y - size.Y) // flip y-offset
-
-            let format = src.Image.Format
-            let aspect = src.Aspect
-
-            let texelSize =
-                if aspect = TextureAspect.Stencil then 1
-                else depthTexelSize src.Image.Format
 
             let buffer =
                 let sizeInBytes = texelSize * size.X * size.Y
@@ -213,22 +214,27 @@ module ImageDownloadExtensions =
                     Command.Copy(src, offset.XYO, buffer, 0L, V2i.Zero, size.XYI)
                 )
 
-                buffer.Memory.Mapped (fun src ->
-                    NativeMatrix.using dst (fun dst ->
-                        let dst = dst.MirrorY()
-
-                        if aspect = TextureAspect.Depth then
-                            match format with
-                            | D16UNorm max -> copyUnsignedNormalized max src dst
-                            | D24UNorm max -> copyUnsignedNormalized max src dst
-                            | _ -> copy<float32, 'T> src dst
-                        else
-                            copy<uint8, 'T> src dst
-                    )
-                )
+                buffer.Memory.Mapped write
 
             finally
                 buffer.Dispose()
+
+        let downloadLevelDepth (offset : V2i) (src : ImageSubresource) (dst : NativeMatrix<float32>) (device : Device) =
+            let format = src.Image.Format
+            let size = V2i dst.Size
+            let dst = dst.MirrorY()
+
+            device |> downloadDepthStencilBuffer offset src size (depthTexelSize format) (fun buffer ->
+                match format with
+                | D16UNorm max -> copyUnsignedNormalized max buffer dst
+                | D24UNorm max -> copyUnsignedNormalized max buffer dst
+                | _ -> copy<float32, float32> buffer dst
+            )
+
+        let downloadLevelStencil (offset : V2i) (src : ImageSubresource) (dst : NativeMatrix<int>) (device : Device) =
+            let size = V2i dst.Size
+            let dst = dst.MirrorY()
+            device |> downloadDepthStencilBuffer offset src size 1 (fun buffer -> copyStencil buffer dst)
 
 
     [<AbstractClass; Sealed; Extension>]
@@ -240,17 +246,17 @@ module ImageDownloadExtensions =
             this |> Image.downloadLevel offset size format src dst
 
         [<Extension>]
-        static member DownloadDepth(this : Device, src : ImageSubresource, dst : Matrix<float32>, offset : V2i) =
+        static member DownloadDepth(this : Device, src : ImageSubresource, dst : NativeMatrix<float32>, offset : V2i) =
             if not <| src.Aspect.HasFlag TextureAspect.Depth then
                 failf "cannot download depth data from subresource with aspect %A" src.Aspect
 
             let src = src.Image.[TextureAspect.Depth, src.Level, src.Slice]
-            this |> Image.downloadLevelDepthStencil offset src dst
+            this |> Image.downloadLevelDepth offset src dst
 
         [<Extension>]
-        static member DownloadStencil(this : Device, src : ImageSubresource, dst : Matrix<int>, offset : V2i) =
+        static member DownloadStencil(this : Device, src : ImageSubresource, dst : NativeMatrix<int>, offset : V2i) =
             if not <| src.Aspect.HasFlag TextureAspect.Stencil then
                 failf "cannot download stencil data from subresource with aspect %A" src.Aspect
 
             let src = src.Image.[TextureAspect.Stencil, src.Level, src.Slice]
-            this |> Image.downloadLevelDepthStencil offset src dst
+            this |> Image.downloadLevelStencil offset src dst

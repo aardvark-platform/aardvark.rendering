@@ -154,10 +154,10 @@ type Runtime(debug : IDebugConfig) =
         member x.CreateTextureArray(size : V3i, dim : TextureDimension, format : TextureFormat, levels : int, samples : int, count : int) =
             x.CreateTextureArray(size, dim, format, levels, samples, count) :> IBackendTexture
 
-        member x.DownloadStencil(t : IBackendTexture, target : Matrix<int>, level : int, slice : int, offset : V2i) =
+        member x.DownloadStencil(t : IBackendTexture, target : NativeMatrix<int>, level : int, slice : int, offset : V2i) =
             x.DownloadStencil(t, target, level, slice, offset)
 
-        member x.DownloadDepth(t : IBackendTexture, target : Matrix<float32>, level : int, slice : int, offset : V2i) =
+        member x.DownloadDepth(t : IBackendTexture, target : NativeMatrix<float32>, level : int, slice : int, offset : V2i) =
             x.DownloadDepth(t, target, level, slice, offset)
 
         member x.GenerateMipMaps(t : IBackendTexture) = x.GenerateMipMaps t
@@ -526,7 +526,7 @@ type Runtime(debug : IDebugConfig) =
         | _ ->
             failwithf "[GL] unsupported texture: %A" t
 
-    member x.DownloadStencil(t : IBackendTexture, target : Matrix<int>,
+    member x.DownloadStencil(t : IBackendTexture, target : NativeMatrix<int>,
                              [<Optional; DefaultParameterValue(0)>] level : int,
                              [<Optional; DefaultParameterValue(0)>] slice : int,
                              [<Optional; DefaultParameterValue(V2i())>] offset : V2i) =
@@ -536,7 +536,7 @@ type Runtime(debug : IDebugConfig) =
         t |> ResourceValidation.Textures.validateStencilFormat
         ctx.DownloadStencil(unbox<Texture> t, level, slice, offset, target)
 
-    member x.DownloadDepth(t : IBackendTexture, target : Matrix<float32>,
+    member x.DownloadDepth(t : IBackendTexture, target : NativeMatrix<float32>,
                            [<Optional; DefaultParameterValue(0)>] level : int,
                            [<Optional; DefaultParameterValue(0)>] slice : int,
                            [<Optional; DefaultParameterValue(V2i())>] offset : V2i) =

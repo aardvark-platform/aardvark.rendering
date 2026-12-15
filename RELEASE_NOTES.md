@@ -1,3 +1,6 @@
+- `ITextureRuntime.DownloadDepth` and `DownloadStencil` take a `NativeMatrix` target; the `Matrix` overloads are extension methods.
+- Fixed stencil downloads into an existing matrix writing only the low byte.
+
 ### 5.7.0-prerelease0001
 - [Vulkan] Reworked loading of Vulkan library
 - [Vulkan] Added support for MoltenVK

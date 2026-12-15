@@ -459,6 +459,34 @@ module TextureDownload =
                 Expect.validStencilResult stencilResult size 1 3
             )
 
+        // Stencil values are 8 bit, but the whole int element of the target must be written,
+        // not just its low byte.
+        let stencilOverwritesTarget (format : TextureFormat) (runtime : IRuntime) =
+            if format = TextureFormat.StencilIndex8 then
+                runtime |> requireExtensionGL ["GL_ARB_texture_stencil8"]
+
+            let size = V2i(256)
+
+            renderToDepthStencil runtime format size (fun buffer ->
+                let expected = runtime.DownloadStencil(buffer)
+
+                // Start with every byte set, so a download that only writes the low byte of
+                // each element leaves large negative values behind.
+                let result = Matrix<int>(size)
+                result.SetByIndex(fun _ -> -1) |> ignore
+                runtime.DownloadStencil(buffer, result)
+
+                Expect.validStencilResult result size 1 3
+
+                let mutable mismatches = 0
+                for y = 0 to size.Y - 1 do
+                    for x = 0 to size.X - 1 do
+                        if result.[x, y] <> expected.[x, y] then
+                            mismatches <- mismatches + 1
+
+                Expect.equal mismatches 0 "Stencil values in a pre-filled matrix differ from a fresh download"
+            )
+
         let windowValidation (runtime : IRuntime) =
             use texture = runtime.CreateTexture3D(V3i(8, 9, 10), TextureFormat.Rgba8, levels = 2)
             // Use a fixed target buffer: an allocating region overload could allocate before validation.
@@ -548,6 +576,10 @@ module TextureDownload =
             "Depth24Stencil8",          Cases.textureDepth24Stencil8
             "Depth32fStencil8",         Cases.textureDepth32fStencil8
             "StencilIndex8",            Cases.textureStencilIndex8
+
+            "Stencil overwrites target Depth24Stencil8",  Cases.stencilOverwritesTarget TextureFormat.Depth24Stencil8
+            "Stencil overwrites target Depth32fStencil8", Cases.stencilOverwritesTarget TextureFormat.Depth32fStencil8
+            "Stencil overwrites target StencilIndex8",    Cases.stencilOverwritesTarget TextureFormat.StencilIndex8
 
             "Arguments out of range",   Cases.argumentsOutOfRange
             "Volume window validation", Cases.windowValidation

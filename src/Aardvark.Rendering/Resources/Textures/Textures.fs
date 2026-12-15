@@ -188,24 +188,24 @@ and ITextureRuntime =
                              [<Optional; DefaultParameterValue(V3i())>] offset : V3i *
                              [<Optional; DefaultParameterValue(V3i())>] size : V3i -> unit
 
-    ///<summary>Downloads stencil data from the given texture to an integer matrix.</summary>
+    ///<summary>Downloads stencil data from the given texture to a native integer matrix.</summary>
     ///<param name="texture">The texture to download.</param>
-    ///<param name="target">The matrix to copy the data to.</param>
+    ///<param name="target">The native matrix to copy the data to.</param>
     ///<param name="level">The texture level to download. Default is 0.</param>
     ///<param name="slice">The texture slice to download. Default is 0.</param>
     ///<param name="offset">The minimum coordinate to download. Default is V2i.Zero.</param>
-    abstract member DownloadStencil : texture : IBackendTexture * target : Matrix<int> *
+    abstract member DownloadStencil : texture : IBackendTexture * target : NativeMatrix<int> *
                                       [<Optional; DefaultParameterValue(0)>] level : int *
                                       [<Optional; DefaultParameterValue(0)>] slice : int *
                                       [<Optional; DefaultParameterValue(V2i())>] offset : V2i -> unit
 
-    ///<summary>Downloads depth data from the given texture to a float matrix.</summary>
+    ///<summary>Downloads depth data from the given texture to a native float matrix.</summary>
     ///<param name="texture">The texture to download.</param>
-    ///<param name="target">The matrix to copy the data to.</param>
+    ///<param name="target">The native matrix to copy the data to.</param>
     ///<param name="level">The texture level to download. Default is 0.</param>
     ///<param name="slice">The texture slice to download. Default is 0.</param>
     ///<param name="offset">The minimum coordinate to download. Default is V2i.Zero.</param>
-    abstract member DownloadDepth : texture : IBackendTexture * target : Matrix<float32> *
+    abstract member DownloadDepth : texture : IBackendTexture * target : NativeMatrix<float32> *
                                     [<Optional; DefaultParameterValue(0)>] level : int *
                                     [<Optional; DefaultParameterValue(0)>] slice : int *
                                     [<Optional; DefaultParameterValue(V2i())>] offset : V2i -> unit

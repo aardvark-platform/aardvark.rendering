@@ -188,22 +188,24 @@ module internal TextureDownloadImplementation =
             )
 
 
-        let inline private copyUnsignedNormalizedDepth (matrix : Matrix<float32>) (shift : int) (maxValue : ^T)
+        // The byte layout of a native matrix as a tensor with one slice and one channel.
+        let private matrixLayout<'T when 'T : unmanaged> (matrix : NativeMatrix<'T>) =
+            let info = matrix.Info
+            Tensor4Info(info.Origin, V4l(info.SX, info.SY, 1L, 1L), V4l(info.DX, info.DY, info.DY * info.SY, 1L)).AsBytes<'T>()
+
+        let inline private copyUnsignedNormalizedDepth (matrix : NativeMatrix<float32>) (shift : int) (maxValue : ^T)
                                                        (channels : int) (elementSize : int) (alignedLineSize : nativeint) (src : nativeint) =
-            matrix.Data |> NativePtr.pinArr (fun dst ->
-                let src =
-                    let info = Tensor4Info.deviceLayout true elementSize alignedLineSize channels matrix.Size.XYI
-                    src |> NativeTensor4.ofNativeInt<uint8> info
+            let src =
+                let info = Tensor4Info.deviceLayout true elementSize alignedLineSize channels matrix.Size.XYI
+                src |> NativeTensor4.ofNativeInt<uint8> info
 
-                let dst =
-                    let info = matrix.AsVolume().Info.ToXYWTensor4'().AsBytes<float32>()
-                    dst.Address |> NativeTensor4.ofNativeInt<uint8> info
+            let dst =
+                matrix.Address |> NativeTensor4.ofNativeInt<uint8> (matrixLayout matrix)
 
-                (src, dst) ||> NativeTensor4.iterPtr2 (fun _ src dst ->
-                    let src : nativeptr<'T> = NativePtr.cast src
-                    let dst : nativeptr<float32> = NativePtr.cast dst
-                    NativePtr.write dst (float32 (((NativePtr.read src) >>> shift) &&& maxValue) / float32 maxValue)
-                )
+            (src, dst) ||> NativeTensor4.iterPtr2 (fun _ src dst ->
+                let src : nativeptr<'T> = NativePtr.cast src
+                let dst : nativeptr<float32> = NativePtr.cast dst
+                NativePtr.write dst (float32 (((NativePtr.read src) >>> shift) &&& maxValue) / float32 maxValue)
             )
 
         let private (|UnsignedNormalizedDepth|_|) = function
@@ -230,7 +232,7 @@ module internal TextureDownloadImplementation =
             | TextureFormat.Depth32fStencil8  -> Some (PixelFormat.DepthStencil, PixelType.Float32UnsignedInt248Rev)
             | _ -> None
 
-        let downloadDepth (texture : Texture) (level : int) (slice : int) (offset : V2i) (matrix : Matrix<float32>) =
+        let downloadDepth (texture : Texture) (level : int) (slice : int) (offset : V2i) (matrix : NativeMatrix<float32>) =
             let size = V3i matrix.Size.XYI
 
             match texture.Format with
@@ -246,10 +248,7 @@ module internal TextureDownloadImplementation =
                 downloadGeneralPixelData texture level slice offset size format typ copy
 
             | FloatingPointDepth (format, typ) ->
-                matrix.Data |> NativePtr.pinArr (fun dst ->
-                    let dstInfo = matrix.AsVolume().Info.ToXYWTensor4'().AsBytes<float32>()
-                    downloadNative texture level slice offset.XYO size 0 sizeof<float32> format typ dst.Address dstInfo
-                )
+                downloadNative texture level slice offset.XYO size 0 sizeof<float32> format typ matrix.Address (matrixLayout matrix)
 
             | fmt -> failwithf "[GL] %A is not a supported depth format" fmt
 
@@ -260,15 +259,14 @@ module internal TextureDownloadImplementation =
             | TextureFormat.Depth32fStencil8 -> Some (PixelFormat.DepthStencil, PixelType.Float32UnsignedInt248Rev, 4)
             | _ -> None
 
-        let downloadStencil (texture : Texture) (level : int) (slice : int) (offset : V2i) (matrix : Matrix<int>) =
+        let downloadStencil (texture : Texture) (level : int) (slice : int) (offset : V2i) (matrix : NativeMatrix<int>) =
             let size = V3i matrix.Size.XYI
 
             match texture.Format with
             | Stencil(format, typ, byteOffset) ->
-                matrix.Data |> NativePtr.pinArr (fun dst ->
-                    let dstInfo = matrix.AsVolume().Info.ToXYWTensor4'().AsBytes<int>()
-                    downloadNative texture level slice offset.XYO size byteOffset sizeof<uint8> format typ dst.Address dstInfo
-                )
+                // Only the low byte of each element is written, clear the others first.
+                NativeMatrix.set 0 matrix
+                downloadNative texture level slice offset.XYO size byteOffset sizeof<uint8> format typ matrix.Address (matrixLayout matrix)
 
             | fmt -> failwithf "[GL] %A is not a supported stencil format" fmt
 
@@ -351,32 +349,32 @@ module ContextTextureDownloadExtensions =
 
         [<Extension>]
         static member DownloadStencil(this : Context, texture : Texture,
-                                      level : int, slice : int, offset : V2i, size : V2i, target : Matrix<int>) =
+                                      level : int, slice : int, offset : V2i, size : V2i, target : NativeMatrix<int>) =
             download texture level slice offset.XYO size.XYI (fun level slice offset _ texture ->
                 Texture.downloadStencil texture level slice offset.XY target
             )
 
         [<Extension>]
         static member DownloadStencil(this : Context, texture : Texture,
-                                      level : int, slice : int, offset : V2i, target : Matrix<int>) =
+                                      level : int, slice : int, offset : V2i, target : NativeMatrix<int>) =
             this.DownloadStencil(texture, level, slice, offset, V2i target.Size, target)
 
         [<Extension>]
-        static member DownloadStencil(this : Context, texture : Texture, level : int, slice : int, target : Matrix<int>) =
+        static member DownloadStencil(this : Context, texture : Texture, level : int, slice : int, target : NativeMatrix<int>) =
             this.DownloadStencil(texture, level, slice, V2i.Zero, target)
 
         [<Extension>]
         static member DownloadDepth(this : Context, texture : Texture,
-                                    level : int, slice : int, offset : V2i, size : V2i, target : Matrix<float32>) =
+                                    level : int, slice : int, offset : V2i, size : V2i, target : NativeMatrix<float32>) =
             download texture level slice offset.XYO size.XYI (fun level slice offset _ texture ->
                 Texture.downloadDepth texture level slice offset.XY target
             )
 
         [<Extension>]
         static member DownloadDepth(this : Context, texture : Texture,
-                                    level : int, slice : int, offset : V2i, target : Matrix<float32>) =
+                                    level : int, slice : int, offset : V2i, target : NativeMatrix<float32>) =
            this.DownloadDepth(texture, level, slice, offset, V2i target.Size, target)
 
         [<Extension>]
-        static member DownloadDepth(this : Context, texture : Texture, level : int, slice : int, target : Matrix<float32>) =
+        static member DownloadDepth(this : Context, texture : Texture, level : int, slice : int, target : NativeMatrix<float32>) =
             this.DownloadDepth(texture, level, slice, V2i.Zero, target)
