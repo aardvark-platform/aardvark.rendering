@@ -644,6 +644,25 @@ module ``Test Utilities`` =
                skiptest $"Device does not support {format} vertex attributes"
        | _ -> ()
 
+    /// Skips the test if the Vulkan device cannot create optimally tiled images of the given format, type and
+    /// usage. Some combinations are optional, e.g. depth formats are only required for 2D images.
+    let requireImageFormat (format: Vulkan.VkFormat) (typ: Vulkan.VkImageType) (usage: Vulkan.VkImageUsageFlags) (runtime: IRuntime) =
+        match runtime with
+        | :? Vulkan.Runtime as runtime ->
+            let properties =
+                runtime.Device.PhysicalDevice.TryGetImageFormatProperties(
+                    format, typ, Vulkan.VkImageTiling.Optimal, usage, Vulkan.VkImageCreateFlags.None
+                )
+
+            match properties with
+            | Result.Error Vulkan.VkResult.ErrorFormatNotSupported ->
+                skiptest $"Device does not support {typ} images with format {format}"
+            | Result.Error error ->
+                failtestf "Could not query support for %A images with format %A: %A" typ format error
+            | Result.Ok _ ->
+                ()
+        | _ -> ()
+
     let requireExtensionGL (candidates: string seq) (runtime: IRuntime) =
         let message =
             if Seq.length candidates = 1 then

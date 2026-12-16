@@ -309,6 +309,14 @@ module FramebufferSignature =
             if layered then
                 runtime |> requireFeatures _.Shaders.GeometryShader "Device does not support geometry shaders"
 
+            // Depth formats are only required for 2D images in Vulkan; 1D depth images are optional.
+            if dimension = TextureDimension.Texture1D then
+                let usage =
+                    Vulkan.VkImageUsageFlags.TransferSrcBit ||| Vulkan.VkImageUsageFlags.TransferDstBit |||
+                    Vulkan.VkImageUsageFlags.SampledBit ||| Vulkan.VkImageUsageFlags.DepthStencilAttachmentBit
+
+                runtime |> requireImageFormat Vulkan.VkFormat.D32Sfloat Vulkan.VkImageType.D1d usage
+
             let totalCount = if dimension = TextureDimension.TextureCube then count * 6 else count
             let layers = if layered then totalCount else 1
             let slice = if layered then -1 else totalCount - 1

@@ -189,7 +189,7 @@ type PhysicalDevice internal(instance: IVulkanInstance, handle: VkPhysicalDevice
         )
 
     let formatProperties = ConcurrentDictionary<_, VkFormatProperties>()
-    let imageFormatProperties = ConcurrentDictionary<_, VkImageFormatProperties * VkExternalMemoryProperties>()
+    let imageFormatProperties = ConcurrentDictionary<_, Result<VkImageFormatProperties * VkExternalMemoryProperties, VkResult>>()
     let externalBufferProperties = ConcurrentDictionary<_, VkExternalBufferProperties>()
 
     member x.GetFormatProperties(format: VkFormat) =
@@ -204,40 +204,73 @@ type PhysicalDevice internal(instance: IVulkanInstance, handle: VkPhysicalDevice
         let properties = x.GetFormatProperties(format)
         if tiling = VkImageTiling.Optimal then properties.optimalTilingFeatures else properties.linearTilingFeatures
 
-    member internal x.GetImageProperties(format : VkFormat, typ : VkImageType, tiling : VkImageTiling, usage : VkImageUsageFlags,
-                                         flags : VkImageCreateFlags, external : VkExternalMemoryHandleTypeFlags) =
+    /// Queries the properties of images with the given parameters. Returns the error code of the query if it
+    /// fails, e.g. ErrorFormatNotSupported for an unsupported combination. Properties and unsupported
+    /// combinations are cached; other errors are not, so the query is retried.
+    member internal x.TryGetImageProperties(format : VkFormat, typ : VkImageType, tiling : VkImageTiling, usage : VkImageUsageFlags,
+                                            flags : VkImageCreateFlags, external : VkExternalMemoryHandleTypeFlags) =
         let key = (format, typ, tiling, usage, flags, external)
 
-        imageFormatProperties.GetOrAdd(key, fun _ ->
-            native {
-                let! pExternalImageFormatInfo =
-                    VkPhysicalDeviceExternalImageFormatInfo external
+        match imageFormatProperties.TryGetValue key with
+        | true, result -> result
+        | _ ->
+            let result =
+                native {
+                    let! pExternalImageFormatInfo =
+                        VkPhysicalDeviceExternalImageFormatInfo external
 
-                let! pImageFormatInfo =
-                    let pNext =
-                        if external = VkExternalMemoryHandleTypeFlags.None then 0n
-                        else pExternalImageFormatInfo.Address
+                    let! pImageFormatInfo =
+                        let pNext =
+                            if external = VkExternalMemoryHandleTypeFlags.None then 0n
+                            else pExternalImageFormatInfo.Address
 
-                    VkPhysicalDeviceImageFormatInfo2(pNext, format, typ, tiling, usage, flags)
+                        VkPhysicalDeviceImageFormatInfo2(pNext, format, typ, tiling, usage, flags)
 
-                let! pExternalImageFormatProperties =
-                    VkExternalImageFormatProperties.Empty
+                    let! pExternalImageFormatProperties =
+                        VkExternalImageFormatProperties.Empty
 
-                let! pImageFormatProperties =
-                    let pNext =
-                        if external = VkExternalMemoryHandleTypeFlags.None then 0n
-                        else pExternalImageFormatProperties.Address
+                    let! pImageFormatProperties =
+                        let pNext =
+                            if external = VkExternalMemoryHandleTypeFlags.None then 0n
+                            else pExternalImageFormatProperties.Address
 
-                    VkImageFormatProperties2(pNext, VkImageFormatProperties.Empty)
+                        VkImageFormatProperties2(pNext, VkImageFormatProperties.Empty)
 
-                VkRaw.vkGetPhysicalDeviceImageFormatProperties2(x.Handle, pImageFormatInfo, pImageFormatProperties)
-                    |> check $"could not query image format properties (format = {format}, type = {typ}, tiling = {tiling}, usage = {usage}, flags = {flags}, external = {external})"
+                    let result = VkRaw.vkGetPhysicalDeviceImageFormatProperties2(x.Handle, pImageFormatInfo, pImageFormatProperties)
+                    if result = VkResult.Success then
+                        let imageFormatProperties = (!!pImageFormatProperties).imageFormatProperties
+                        let externalMemoryProperties = (!!pExternalImageFormatProperties).externalMemoryProperties
+                        return Result.Ok (imageFormatProperties, externalMemoryProperties)
+                    else
+                        return Result.Error result
+                }
 
-                let imageFormatProperties = (!!pImageFormatProperties).imageFormatProperties
-                let externalMemoryProperties = (!!pExternalImageFormatProperties).externalMemoryProperties
-                return imageFormatProperties, externalMemoryProperties
-            }
-        )
+            match result with
+            | Result.Ok _ | Result.Error VkResult.ErrorFormatNotSupported ->
+                // Properties and unsupported combinations do not change for a device, so cache them.
+                imageFormatProperties.GetOrAdd(key, result)
+
+            | _ ->
+                // Other errors, such as running out of memory, may be transient: do not cache them.
+                result
+
+    /// Queries the properties of images with the given parameters, raising a VulkanException if the query fails,
+    /// e.g. because the combination is not supported.
+    member internal x.GetImageProperties(format : VkFormat, typ : VkImageType, tiling : VkImageTiling, usage : VkImageUsageFlags,
+                                         flags : VkImageCreateFlags, external : VkExternalMemoryHandleTypeFlags) =
+        match x.TryGetImageProperties(format, typ, tiling, usage, flags, external) with
+        | Result.Ok (imageFormatProperties, externalMemoryProperties) ->
+            imageFormatProperties, externalMemoryProperties
+
+        | Result.Error error ->
+            error |> check $"could not query image format properties (format = {format}, type = {typ}, tiling = {tiling}, usage = {usage}, flags = {flags}, external = {external})"
+            Unchecked.defaultof<_>
+
+    /// Returns the properties of images with the given parameters, or the error code of the query if it fails.
+    /// Unsupported combinations give ErrorFormatNotSupported, e.g. depth formats for 1D images, which are optional.
+    member x.TryGetImageFormatProperties(format : VkFormat, typ : VkImageType, tiling : VkImageTiling, usage : VkImageUsageFlags, flags : VkImageCreateFlags) =
+        x.TryGetImageProperties(format, typ, tiling, usage, flags, VkExternalMemoryHandleTypeFlags.None)
+        |> Result.map fst
 
     member x.GetImageFormatProperties(format : VkFormat, typ : VkImageType, tiling : VkImageTiling, usage : VkImageUsageFlags, flags : VkImageCreateFlags) =
         fst <| x.GetImageProperties(format, typ, tiling, usage, flags, VkExternalMemoryHandleTypeFlags.None)
