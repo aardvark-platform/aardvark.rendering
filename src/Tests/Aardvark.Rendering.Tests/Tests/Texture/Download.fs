@@ -93,7 +93,11 @@ module TextureDownload =
                 let result = runtime.Download(colorTexture).AsPixImage<float32>()
 
                 Expect.equal result.Size size "Unexpected texture size"
-                PixImage.compare V2i.Zero data result
+
+                // The resolve averages the samples with implementation-defined precision, so identical
+                // samples may come back off by the last bits (seen on AMD with Mesa). Accuracy.medium allows that
+                // while still catching misplaced or missing samples, which differ by far more.
+                PixImage.compare32f V2i.Zero Accuracy.medium data result
 
             finally
                 framebuffer.Dispose()
@@ -658,7 +662,7 @@ module TextureDownload =
             "2D rgba16snorm",         Cases.texture2Drgba16snorm
             "2D rgba32ui",            Cases.texture2Drgba32ui
             "2D rgba32f",             Cases.texture2Drgba32f
-            "2D mulitsampled",        Cases.texture2DMultisampled
+            "2D multisampled",        Cases.texture2DMultisampled
             "2D level subwindow",     Cases.texture2DSubwindow
             "2D array mipmapped",     Cases.texture2DArrayMipmapped
 

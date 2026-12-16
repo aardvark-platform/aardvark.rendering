@@ -466,7 +466,11 @@ module TextureCopy =
                 let result = runtime.Download(dst).AsPixImage<float32>()
 
                 Expect.equal result.Size size "Texture size inconsistent"
-                PixImage.compare V2i.Zero data result
+
+                // Resolving averages the samples with implementation-defined precision, so identical
+                // samples may come back off by the last bits (seen on AMD with Mesa). Accuracy.medium allows that
+                // while still catching misplaced or missing samples, which differ by far more.
+                PixImage.compare32f V2i.Zero Accuracy.medium data result
             )
 
         let texture2DBlitMultisampled (runtime : IRuntime) =
@@ -481,7 +485,11 @@ module TextureCopy =
                 let result = runtime.Download(dst).AsPixImage<float32>()
 
                 Expect.equal result.Size size "Texture size inconsistent"
-                PixImage.compare V2i.Zero data result
+
+                // Resolving averages the samples with implementation-defined precision, so identical
+                // samples may come back off by the last bits (seen on AMD with Mesa). Accuracy.medium allows that
+                // while still catching misplaced or missing samples, which differ by far more.
+                PixImage.compare32f V2i.Zero Accuracy.medium data result
             )
 
         let texture2DBlitWithMirrorAndScale (targetRmse : float) (scale : V2i) (runtime : IRuntime) =
