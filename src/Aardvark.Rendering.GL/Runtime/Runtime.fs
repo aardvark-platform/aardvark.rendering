@@ -5,7 +5,6 @@ open Aardvark.Base
 open Aardvark.Rendering
 open OpenTK.Graphics.OpenGL4
 open FSharp.Data.Adaptive
-open FShade
 open Aardvark.Rendering.GL
 open System.Runtime.InteropServices
 open ComputeTaskInternals
@@ -77,7 +76,7 @@ type Runtime(debug : IDebugConfig) =
         Operators.using context.ResourceLock (fun _ ->
 
             try
-                Log.startTimed "initializing OpenGL runtime"
+                Log.startTimed "Initializing OpenGL runtime"
 
                 let driver = context.Driver
                 driver |> Driver.print 4
@@ -86,9 +85,9 @@ type Runtime(debug : IDebugConfig) =
                 // GL_CONTEXT_COMPATIBILITY_PROFILE_BIT 2
                 let profileType = if driver.profileMask = 1 then "Core" elif driver.profileMask = 2 then "Compatibility" else ""
 
-                Log.line "vendor:   %s" driver.vendor
-                Log.line "renderer: %s" driver.renderer
-                Log.line "version:  OpenGL %A / GLSL %A %s" driver.version driver.glsl profileType
+                Log.line "Vendor:   %s" driver.vendor
+                Log.line "Renderer: %s" driver.renderer
+                Log.line "Version:  OpenGL %A / GLSL %A %s" driver.version driver.glsl profileType
 
                 let major = driver.version.Major
                 let minor = driver.version.Minor
@@ -99,7 +98,7 @@ type Runtime(debug : IDebugConfig) =
 
                 // perform test OpenGL call
                 if OpenGl.Pointers.ActiveTexture = 0n then
-                    failwith "Essentinal OpenGL procedure missing"
+                    failwith "Essential OpenGL procedure missing"
 
             finally
                 Log.stop()

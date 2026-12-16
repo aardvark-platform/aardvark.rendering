@@ -1,9 +1,6 @@
 ﻿namespace Aardvark.Rendering
 
-open System
 open FSharp.Data.Adaptive
-
-#nowarn "44"
 
 type NullTexture private () =
     static let instance = NullTexture() :> ITexture

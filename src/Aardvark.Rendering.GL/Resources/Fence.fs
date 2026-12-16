@@ -1,9 +1,6 @@
 ﻿namespace Aardvark.Rendering.GL
 
 open System
-open System.Collections.Generic
-open System.Threading
-open OpenTK.Graphics
 open OpenTK.Graphics.OpenGL4
 open Aardvark.Base
 open Aardvark.Rendering.GL
@@ -11,20 +8,20 @@ open FSharp.Data.Adaptive
 
 [<AllowNullLiteral>]
 type Fence private(ctx : ContextHandle, handle : nativeint) =
-    
-    static let getContext() =
-        match ContextHandle.Current with
-            | ValueSome ctx -> ctx
-            | ValueNone -> failwith "[GL] fence cannot be enqueued without a gc"
 
-    static let GL_TIMEOUT_IGNORED = 0xFFFFFFFFFFFFFFFFUL
+    static let getCurrentContext() =
+        match ContextHandle.Current with
+        | ValueSome ctx -> ctx
+        | ValueNone -> failf "Cannot use Fence without context"
+
+    static let [<Literal>] GL_TIMEOUT_IGNORED = 0xFFFFFFFFFFFFFFFFUL
 
     let mutable handle = handle
 
-    member x.Context = ctx
-        
-    member x.IsSignaled =
-        lock x (fun () ->
+    member _.Context = ctx
+
+    member this.IsSignaled =
+        lock this (fun () ->
             if handle = 0n then
                 true
             else
@@ -33,7 +30,7 @@ type Fence private(ctx : ContextHandle, handle : nativeint) =
         )
 
     static member Create() =
-        let ctx = getContext()
+        let ctx = getCurrentContext()
 
         // enqueue the fence
         let handle = GL.FenceSync(SyncCondition.SyncGpuCommandsComplete, WaitSyncFlags.None)
@@ -43,42 +40,41 @@ type Fence private(ctx : ContextHandle, handle : nativeint) =
         // flush to ensure that the fence will eventually be signaled
         GL.Flush()
         GL.Check "could not flush"
-        
+
         new Fence(ctx, handle)
 
-    member x.WaitGPU(current : ContextHandle) =
-        lock x (fun () ->
-            let handle = handle
+    member this.WaitGPU(current : ContextHandle) =
+        lock this (fun () ->
             if handle <> 0n then
                 if ctx <> current then 
-                    GL.WaitSync(handle, WaitSyncFlags.None, GL_TIMEOUT_IGNORED) |> ignore
+                    GL.WaitSync(handle, WaitSyncFlags.None, GL_TIMEOUT_IGNORED)
                     GL.Check "could not enqueue wait"
 
             else
                 Log.warn "[GL] waiting on disposed fence"
         )
 
-    member x.WaitGPU() =
-        let ctx = getContext()
-        x.WaitGPU ctx
+    member this.WaitGPU() =
+        let ctx = getCurrentContext()
+        this.WaitGPU ctx
 
-    member x.WaitCPU() =
-        lock x (fun () ->
+    member this.WaitCPU() =
+        lock this (fun () ->
             if handle <> 0n then
                 match GL.ClientWaitSync(handle, ClientWaitSyncFlags.None, GL_TIMEOUT_IGNORED) with
-                    | WaitSyncStatus.WaitFailed -> failwith "[GL] failed to wait for fence"
-                    | WaitSyncStatus.TimeoutExpired -> failwith "[GL] fance timeout"
-                    | _ -> ()
+                | WaitSyncStatus.WaitFailed -> failf "failed to wait for fence"
+                | WaitSyncStatus.TimeoutExpired -> failf "fence timeout"
+                | _ -> ()
                 GL.Check "could not wait for fence"
             else
                 Log.warn "[GL] waiting on disposed fence"
         )
 
-    member x.Dispose() = 
-        lock x (fun () ->
-            let o = Interlocked.Exchange(&handle, 0n)
-            if o <> 0n then 
-                GL.DeleteSync(o)
+    member this.Dispose() =
+        lock this (fun () ->
+            if handle <> 0n then
+                GL.DeleteSync handle
+                handle <- 0n
                 GL.Check "could not delete fence"
         )
 
@@ -88,34 +84,36 @@ type Fence private(ctx : ContextHandle, handle : nativeint) =
 type FenceSet() =
     let mutable fences = HashMap.empty<ContextHandle, Fence>
 
-    member x.Enqueue() =
+    member this.Enqueue() =
         let fence = Fence.Create()
-        lock x (fun () ->
+        lock this (fun () ->
             fences <-
                 fences |> HashMap.update fence.Context (fun old ->
-                    match old with
-                        | Some old -> old.Dispose()
-                        | None -> ()
+                    old |> Option.iter _.Dispose()
                     fence
                 )
         )
-        
-    member x.WaitCPU() =
+
+    member this.WaitCPU() =
         let waitFor = 
-            lock x (fun () -> 
+            lock this (fun () ->
                 let res = fences
                 fences <- HashMap.empty
                 res
             )
 
-        for (_,f) in waitFor do 
+        for _, f in waitFor do
             f.WaitCPU()
             f.Dispose()
 
-    member x.WaitGPU() =
-        let mine = ContextHandle.Current.Value
-        lock x (fun () -> 
-            for (_,f) in fences do 
-                f.WaitGPU(mine)
+    member this.WaitGPU() =
+        let ctx =
+            match ContextHandle.Current with
+            | ValueSome ctx -> ctx
+            | ValueNone -> failf "Cannot use FenceSet without context"
+
+        lock this (fun () ->
+            for _, f in fences do
+                f.WaitGPU(ctx)
         )
 

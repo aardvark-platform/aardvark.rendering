@@ -20,11 +20,6 @@ module Config =
     let mutable MinorVersion = if RuntimeInformation.IsOSPlatform OSPlatform.OSX then 1 else 6
 
     /// <summary>
-    /// The number of subsamples for default windows
-    /// </summary>
-    let Samples = 1
-
-    /// <summary>
     /// The GraphicsContextFlags for default contexts
     /// </summary>
     let mutable ContextFlags = GraphicsContextFlags.Default

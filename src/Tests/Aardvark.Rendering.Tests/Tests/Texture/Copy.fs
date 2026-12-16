@@ -7,8 +7,6 @@ open Aardvark.Rendering.Tests
 open Aardvark.SceneGraph
 open Expecto
 
-#nowarn "44"
-
 module TextureCopy =
 
     module Cases =

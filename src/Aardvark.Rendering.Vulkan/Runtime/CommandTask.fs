@@ -754,15 +754,6 @@ module private RuntimeCommands =
                 | ValueNone ->
                     stream.Next <- ValueNone
 
-        interface ILinked<PreparedCommand> with
-            member x.Prev 
-                with get() = x.Prev
-                and set p = x.Prev <- p
-
-            member x.Next 
-                with get() = x.Next
-                and set n = x.Next <- n
-
         abstract member GroupKey : list<obj>
 
         /// Compiles the command into the given stream and returns whether the stream changed.

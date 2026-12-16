@@ -32,7 +32,6 @@
     <Compile Include="Utilities\GPUVendor.fs" />
     <Compile Include="Utilities\Timer.fs" />
     <Compile Include="Utilities\Memory.fs" />
-    <Compile Include="Utilities\Trie.fs" />
     <Compile Include="Utilities\CubeMap.fs" />
     <Compile Include="Utilities\CompactSet.fs" />
     <Compile Include="Utilities\SymbolConverter.fs" />

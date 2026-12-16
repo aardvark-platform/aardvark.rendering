@@ -1465,15 +1465,6 @@ module rec Command =
 
         member x.Program = program
 
-        interface ILinked<Command> with
-            member x.Prev
-                with get() = x.Prev
-                and set p = x.Prev <- p
-            
-            member x.Next
-                with get() = x.Next
-                and set p = x.Next <- p
-
     type SingleObjectCommand (dirty : System.Collections.Generic.HashSet<SingleObjectCommand>, signature : IFramebufferSignature, manager : ResourceManager, o : IRenderObject, debug : bool) =
         let mutable fragment : ProgramFragment voption = ValueNone
         let mutable prepared = ValueNone
@@ -1575,14 +1566,6 @@ module rec Command =
             match next with
             | ValueSome n -> fragment.Next <- n.Fragment
             | ValueNone -> fragment.Next <- ValueNone
-
-        interface ILinked<SingleObjectCommand> with
-            member x.Next
-                with get() = x.Next
-                and set n = x.Next <- n
-            member x.Prev
-                with get() = x.Prev
-                and set p = x.Prev <- p
 
     type ManyObjectsCommand(signature : IFramebufferSignature, manager : ResourceManager, o : aset<IRenderObject>, debug : bool) =
         inherit Command()

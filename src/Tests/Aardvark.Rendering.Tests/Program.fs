@@ -96,7 +96,6 @@ let tests (targets: TestTarget list) =
             Utilities.CompactSet.tests
             Utilities.ColoredLock.tests
             Utilities.MemoryManager.tests
-            Utilities.Trie.tests
             Utilities.TaskUtilities.tests
             Utilities.LockedSet.tests
         ]

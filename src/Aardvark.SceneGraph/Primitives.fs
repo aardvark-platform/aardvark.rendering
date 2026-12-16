@@ -342,11 +342,6 @@ module SgPrimitives =
                 cache.GetOrCreate(tess, fun tess -> get tess |> Sg.ofIndexedGeometry)
             )
 
-    type IndexedGeometry with
-
-        [<Obsolete("Use ToNonIndexed() instead.")>]
-        member x.Flat = x.ToNonIndexed()
-
     module Primitives = 
 
         let unitBox =

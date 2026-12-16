@@ -20,7 +20,6 @@
     <Compile Include="Core\TraversalState.fs" />
     <Compile Include="Core\RenderSg.fs" />
     <Compile Include="Core\Sg.fs" />
-    <Compile Include="Core\Tools.fs" />
     <Compile Include="Semantics\Cache.fs" />
     <Compile Include="Semantics\Trafo.fs" />
     <Compile Include="Semantics\Attributes.fs" />
