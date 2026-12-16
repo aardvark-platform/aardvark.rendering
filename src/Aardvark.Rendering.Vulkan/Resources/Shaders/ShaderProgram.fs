@@ -15,6 +15,7 @@ module internal FShadeConfig =
             GLSLExtension.AMDGpuShaderHalfFloat,                   device.EnabledFeatures.Shaders.Float16
             GLSLExtension.AMDGpuShaderInt16,                       device.EnabledFeatures.Shaders.Int16
             GLSLExtension.AMDGpuShaderInt64,                       device.EnabledFeatures.Shaders.Int64
+            GLSLExtension.ARBFragmentShaderInterlock,              device.EnabledFeatures.Shaders.FragmentShaderPixelInterlock
             GLSLExtension.ARBGpuShaderFp64,                        device.EnabledFeatures.Shaders.Float64
             GLSLExtension.ARBGpuShaderInt64,                       device.EnabledFeatures.Shaders.Int64
             GLSLExtension.ARBTessellationShader,                   device.EnabledFeatures.Shaders.TessellationShader

@@ -118,11 +118,64 @@ module ProgramExtensions =
                 let inout =
                     ctx.Driver.glsl >= Version(1,3)
 
+                // Availability of every extension FShade knows. FShade treats unlisted extensions as available
+                // and drops the #extension directive of unavailable ones. Where the runtime exposes a capability,
+                // it decides; otherwise an extension is available if the context lists it or core GLSL includes
+                // it from the given version on. Vulkan-only GLSL extensions are never listed by a GL context.
+                let availableExtensions =
+                    let coreSince =
+                        Map.ofList [
+                            GLSLExtension.ARBTessellationShader,        Version(4, 0)
+                            GLSLExtension.ARBSeparateShaderObjects,     Version(4, 1)
+                            GLSLExtension.ARBShadingLanguage420pack,    Version(4, 2)
+                            GLSLExtension.ARBShaderImageLoadStore,      Version(4, 2)
+                            GLSLExtension.ARBShaderTextureImageSamples, Version(4, 5)
+                        ]
+
+                    let isAvailable (extension : string) =
+                        ctx.HasExtension extension ||
+                        coreSince |> Map.tryFind extension |> Option.exists (fun v -> ctx.Driver.glsl >= v)
+
+                    let fromContext =
+                        [
+                            GLSLExtension.AMDGpuShaderHalfFloat
+                            GLSLExtension.AMDGpuShaderInt16
+                            GLSLExtension.AMDGpuShaderInt64
+                            GLSLExtension.ARBGpuShaderInt64
+                            GLSLExtension.ARBSeparateShaderObjects
+                            GLSLExtension.ARBShaderImageLoadStore
+                            GLSLExtension.ARBShaderTextureImageSamples
+                            GLSLExtension.ARBShadingLanguage420pack
+                            GLSLExtension.ARBTessellationShader
+                            GLSLExtension.EXTDebugPrintf
+                            GLSLExtension.EXTOpacityMicromap
+                            GLSLExtension.EXTRayTracing
+                            GLSLExtension.EXTRayTracingPositionFetch
+                            GLSLExtension.EXTShader16bitStorage
+                            GLSLExtension.EXTShader8bitStorage
+                            GLSLExtension.EXTShaderExplicitArithmeticTypesFloat16
+                            GLSLExtension.EXTShaderExplicitArithmeticTypesFloat64
+                            GLSLExtension.EXTShaderExplicitArithmeticTypesInt16
+                            GLSLExtension.EXTShaderExplicitArithmeticTypesInt64
+                            GLSLExtension.EXTShaderExplicitArithmeticTypesInt8
+                            GLSLExtension.NVGpuShader5
+                            GLSLExtension.NVShaderInvocationReorder
+                        ]
+                        |> List.map (fun e -> e, isAvailable e)
+
+                    let fromRuntime =
+                        [
+                            GLSLExtension.ARBFragmentShaderInterlock, ctx.Runtime.FragmentShaderInterlock
+                            GLSLExtension.ARBGpuShaderFp64,           ctx.Runtime.SupportsShaderFloat64
+                        ]
+
+                    Map.ofList (fromContext @ fromRuntime)
+
                 let cfg =
                     {
                         version = GLSLVersion(ctx.Driver.glsl.Major, ctx.Driver.glsl.Minor, 0)
                         enabledExtensions = enabledGLSLExts
-                        availableExtensions = Map.ofList [ GLSLExtension.EXTDebugPrintf, false ]
+                        availableExtensions = availableExtensions
                         createUniformBuffers = uniformBuffers
                         specializationConstants = false    // GL: SpecializationConstant-scope members stay ordinary uniforms
                         bindingMode = bindingMode

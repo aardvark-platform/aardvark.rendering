@@ -162,6 +162,9 @@ module Transparency =
         /// reads it back. Must equal N (interlock serialized the RMW and the
         /// writes are visible cross-pass).
         let interlockedCountRMW (runtime : IRuntime) =
+            if not runtime.FragmentShaderInterlock then
+                skiptest "Fragment shader interlock not supported"
+
             let size = V2i(8)
             let n = 3
             let target = runtime.CreateTexture2D(size, TextureFormat.R32ui)

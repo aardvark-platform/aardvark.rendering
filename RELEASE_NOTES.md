@@ -12,6 +12,8 @@
 - Moved `MultimediaTimer` from `System.Threading` to `Aardvark.Rendering`. `Trigger` uses a high-resolution waitable timer on Windows instead of the deprecated `timeSetEvent`, ticks on a fixed schedule on all platforms, wakes waiting threads when disposed and stops its worker thread.
 - [GL] Fixed storage image bindings of array, cube and 3D textures exposing only their first layer or z-slice to shaders. This broke A-buffer transparency on AMD (Windows).
 - [Vulkan] Framebuffer copies use image copies instead of blits when attachments match in size and format, so depth-stencil attachments copy where blitting them is unsupported (e.g. D32_SFLOAT_S8_UINT on RADV). Blits and resolves now fail with a clear error when the format does not support them.
+- [GL] Shader compilation tells FShade which GLSL extensions the context supports, so no `#extension` directives are emitted for unsupported ones.
+- [Vulkan] Shader compilation tells FShade whether fragment shader interlock is supported.
 
 ### 5.7.0-prerelease0001
 - [Vulkan] Reworked loading of Vulkan library
