@@ -48,6 +48,13 @@ module ComputeImages =
                     dst.[id] <- src.[V2i(id.X, size.Y - 1 - id.Y)]
             }
 
+        [<LocalSize(X = 8, Y = 8)>]
+        let writeLayers (dst : UIntImage2dArray<Formats.r32ui>) =
+            compute {
+                let id = getGlobalId()
+                dst.[id.XY, id.Z] <- V4ui(uint32 (id.Z + 1), 0u, 0u, 0u)
+            }
+
     module Cases =
         open FShade
 
@@ -135,6 +142,31 @@ module ComputeImages =
         let copy2Drgba16  = genericCopy PixImage.random16ui TextureFormat.Rgba16
         let copy2Drgba32f = genericCopy PixImage.random32f TextureFormat.Rgba32f
 
+        // Writes a different value to each layer of an array image.
+        let private writeLayers (layers : int) (getInput : IBackendTexture -> obj) (runtime : IRuntime) =
+            let size = V2i(32)
+
+            use shader = runtime.CreateComputeShader Shader.writeLayers
+            use dst = runtime.CreateTexture2DArray(size, TextureFormat.R32ui, count = layers)
+
+            use input = runtime.CreateInputBinding(shader)
+            input.["dst"] <- getInput dst
+            input.Flush()
+
+            runtime.Run([
+                ComputeCommand.Bind(shader)
+                ComputeCommand.SetInput(input)
+                ComputeCommand.TransformLayout(dst, TextureLayout.General)
+                ComputeCommand.Dispatch(V3i(size / shader.LocalSize.XY, layers))
+                ComputeCommand.TransformLayout(dst, TextureLayout.TransferRead)
+            ])
+
+            for i = 0 to layers - 1 do
+                let result = dst.Download(slice = i).AsPixImage<uint32>()
+                result |> PixImage.isColor [| uint32 (i + 1) |]
+
+        let writeLayersTexture = writeLayers 4 (fun texture -> texture :> obj)
+        let writeLayersLevel   = writeLayers 2 (fun texture -> texture.[TextureAspect.Color, 0] :> obj)
 
     let tests (target: TestTarget) =
         [
@@ -153,5 +185,8 @@ module ComputeImages =
             "2D copy rgba8",    Cases.copy2Drgba8
             "2D copy rgba16",   Cases.copy2Drgba16
             "2D copy rgba32f",  Cases.copy2Drgba32f
+
+            "2D array write",               Cases.writeLayersTexture
+            "2D array write texture level", Cases.writeLayersLevel
         ]
         |> prepareCasesCompute "Images" target

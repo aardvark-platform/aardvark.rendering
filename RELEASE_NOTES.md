@@ -10,6 +10,7 @@
 - [GL] Removed unused `SparseGeometryPool`, `ResizeGeometryPool` and `Config.Samples`.
 - [Sg] Removed unused `ConcurrentDeltaQueue` (and its variants), the `StepwiseProgress` and `StepwiseQueueExection` modules, and the obsolete `IndexedGeometry.Flat`.
 - Moved `MultimediaTimer` from `System.Threading` to `Aardvark.Rendering`. `Trigger` uses a high-resolution waitable timer on Windows instead of the deprecated `timeSetEvent`, ticks on a fixed schedule on all platforms, wakes waiting threads when disposed and stops its worker thread.
+- [GL] Fixed storage image bindings of array, cube and 3D textures exposing only their first layer or z-slice to shaders. This broke A-buffer transparency on AMD (Windows).
 
 ### 5.7.0-prerelease0001
 - [Vulkan] Reworked loading of Vulkan library

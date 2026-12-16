@@ -560,8 +560,15 @@ type ResourceManager private (parent : Option<ResourceManager>, ctx : Context, r
         let name = if ctx.DebugLabelsEnabled then $"{name} (Storage Image)" else null
         use textureResource = x.CreateTexture(name, input, properties)
 
+        // A non-layered binding exposes only the single layer given by 'layer' (one z-slice of a 3D texture).
+        // The shader determines which one is needed: array, cube and 3D images access the texture as a whole.
+        let layered =
+            properties.IsArray ||
+            properties.Dimension = TextureDimension.TextureCube ||
+            properties.Dimension = TextureDimension.Texture3D
+
         imageBindingCache.GetOrCreate(
-            [textureResource :> obj; level :> obj; layers :> obj],
+            [textureResource :> obj; level :> obj; layers :> obj; layered :> obj],
             fun () ->
                 { new Resource<ImageBinding, ImageBinding>(ResourceKind.Unknown) with
                     member x.View b = b
@@ -577,16 +584,12 @@ type ResourceManager private (parent : Option<ResourceManager>, ctx : Context, r
                         let layers = layers.GetValue(t, rt)
                         let format = TextureFormat.toSizedInternalFormat texture.Format
 
-                        let layered =
-                            if layers.Size > 1 then 1
-                            else 0
-
-                        if layered = 1 && layers.Min <> 0 then
+                        if layered && layers.Min <> 0 then
                             failf "cannot bind texture layers starting at %d to image (must be 0 or non-layered binding)" layers.Min
 
                         { image   = texture.Handle
                           level   = level
-                          layered = layered
+                          layered = if layered then 1 else 0
                           layer   = layers.Min
                           format  = format }
 

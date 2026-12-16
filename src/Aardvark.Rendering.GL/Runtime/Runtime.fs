@@ -56,7 +56,7 @@ type Runtime(debug : IDebugConfig) =
     member x.MaxStorageBufferBytes : uint64 = ctx.MaxShaderStorageBlockSize
 
     // GL_ARB_fragment_shader_interlock; absent on most mobile drivers and on
-    // AMD's Windows proprietary stack. The transparency wrapper picks
+    // Mesa for AMD GPUs (radeonsi). The transparency wrapper picks
     // Weighted-Blended over A-buffer when this is false.
     member x.FragmentShaderInterlock = ctx.HasExtension "GL_ARB_fragment_shader_interlock"
 
