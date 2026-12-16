@@ -2904,8 +2904,7 @@ type ResourceManager(device : Device) =
                         pass.ColorAttachments
                         |> Map.tryFind i
                         |> Option.map (fun (_, fmt) ->
-                            let features = pass.Device.PhysicalDevice.GetImageFormatFeatures(fmt)
-                            features.HasFlag VkFormatFeatureFlags.ColorAttachmentBlendBit
+                            fmt |> VkFormat.supportsFeature pass.Device VkFormatFeatureFlags.ColorAttachmentBlendBit
                         )
                         |> Option.defaultValue false
                     )

@@ -18,19 +18,18 @@ open Microsoft.FSharp.NativeInterop
 module ``Image Format Extensions`` =
 
     module internal VkFormat =
+        let supportsFeature (device : Device) (feature : VkFormatFeatureFlags) (format : VkFormat) =
+            let features = device.PhysicalDevice.GetImageFormatFeatures(format)
+            features.HasFlag feature
+
         let supportsLinearBlit (device : Device) (format : VkFormat) =
             if VkFormat.hasDepth format || VkFormat.hasStencil format then
                 false
             else
-                let features = device.PhysicalDevice.GetImageFormatFeatures(format)
-                features.HasFlag VkFormatFeatureFlags.SampledImageFilterLinearBit
+                format |> supportsFeature device VkFormatFeatureFlags.SampledImageFilterLinearBit
 
         let supportsMipmapGeneration (device : Device) (format : VkFormat) =
-            let features = device.PhysicalDevice.GetImageFormatFeatures(format)
-            features.HasFlag (
-                VkFormatFeatureFlags.BlitSrcBit |||
-                VkFormatFeatureFlags.BlitDstBit
-            )
+            format |> supportsFeature device (VkFormatFeatureFlags.BlitSrcBit ||| VkFormatFeatureFlags.BlitDstBit)
 
     module internal TextureFormat =
         let supportsMipmapGeneration (device : Device) (format : TextureFormat) =
@@ -600,6 +599,12 @@ module ``Image Command Extensions`` =
             if dst.Aspect <> TextureAspect.Color then
                 failf "cannot automatically resolve non-color textures"
 
+            if src.Image.Format <> dst.Image.Format then
+                failf "cannot resolve image with format %A to image with format %A (formats must match)" src.Image.Format dst.Image.Format
+
+            if not <| VkFormat.supportsFeature dst.Image.Device VkFormatFeatureFlags.ColorAttachmentBit dst.Image.Format then
+                failf "cannot resolve to image with format %A (format does not support color attachments)" dst.Image.Format
+
             { new Command() with
                 member x.Compatible = QueueFlags.Graphics
                 member x.Enqueue (cmd : CommandBuffer) =
@@ -647,6 +652,14 @@ module ``Image Command Extensions`` =
                            [<Optional; DefaultParameterValue(true)>] inclusiveRanges : bool) =
             if src.Image.Samples > 1 || dst.Image.Samples > 1 then
                 failf "cannot blit from or to multisampled images"
+
+            // Blitting depth-stencil formats in particular is optional, e.g. RADV cannot blit into
+            // D32_SFLOAT_S8_UINT.
+            if not <| VkFormat.supportsFeature src.Image.Device VkFormatFeatureFlags.BlitSrcBit src.Image.Format then
+                failf "cannot blit from image with format %A (format does not support blit sources)" src.Image.Format
+
+            if not <| VkFormat.supportsFeature dst.Image.Device VkFormatFeatureFlags.BlitDstBit dst.Image.Format then
+                failf "cannot blit to image with format %A (format does not support blit destinations)" dst.Image.Format
 
             { new Command() with
                 member x.Compatible = QueueFlags.Graphics

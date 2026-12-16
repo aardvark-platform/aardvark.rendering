@@ -447,19 +447,27 @@ type Runtime(device : Device) as this =
                     let sDst = dstView.Image.Samples
                     do! Command.TransformLayout(srcView.Image, VkImageLayout.TransferSrcOptimal)
                     do! Command.TransformLayout(dstView.Image, VkImageLayout.TransferDstOptimal)
-                    // vkCmdBlitImage cannot read from or write to multisampled
-                    // images. Use a plain image copy when the sample counts match
-                    // (vkCmdCopyImage supports MSAA and works for any aspect), and a
-                    // multisample resolve when going MSAA -> single-sample. The
-                    // single-sample path is left exactly as before.
-                    if sSrc = 1 && sDst = 1 then
-                        do! Command.Blit(srcView.Image.[ap, 0, *], VkImageLayout.TransferSrcOptimal, dstView.Image.[ap, 0, *], VkImageLayout.TransferDstOptimal, VkFilter.Nearest)
-                    elif sSrc = sDst then
-                        do! Command.Copy(srcView.Image.[ap, 0, *], dstView.Image.[ap, 0, *])
-                    elif sSrc > 1 && sDst = 1 then
-                        do! Command.ResolveMultisamples(srcView.Image.[ap, 0, *], VkImageLayout.TransferSrcOptimal, dstView.Image.[ap, 0, *], VkImageLayout.TransferDstOptimal)
-                    else
-                        failf "cannot copy framebuffer attachment '%A': %d samples -> %d samples" name sSrc sDst
+                    let src = srcView.Image.[ap, 0, *]
+                    let dst = dstView.Image.[ap, 0, *]
+
+                    match sSrc, sDst with
+                    // A plain copy supports multisampled images and any aspect without extra format
+                    // features, unlike a blit into depth-stencil formats (unsupported by RADV for
+                    // D32_SFLOAT_S8_UINT).
+                    | s, d when s = d && srcView.Image.Size = dstView.Image.Size && srcView.Image.Format = dstView.Image.Format ->
+                        do! Command.Copy(src, dst)
+
+                    // Only a blit can scale or convert, and it requires single-sampled images.
+                    | 1, 1 ->
+                        do! Command.Blit(src, VkImageLayout.TransferSrcOptimal, dst, VkImageLayout.TransferDstOptimal, VkFilter.Nearest)
+
+                    | s, 1 when s > 1 ->
+                        do! Command.ResolveMultisamples(src, VkImageLayout.TransferSrcOptimal, dst, VkImageLayout.TransferDstOptimal)
+
+                    | _ ->
+                        failf "cannot copy framebuffer attachment '%A' (%d samples, %A, %A) to (%d samples, %A, %A)"
+                            name sSrc srcView.Image.Size srcView.Image.Format sDst dstView.Image.Size dstView.Image.Format
+
                     do! Command.TransformLayout(srcView.Image, lSrc)
                     do! Command.TransformLayout(dstView.Image, lDst)
                 | _ ->
