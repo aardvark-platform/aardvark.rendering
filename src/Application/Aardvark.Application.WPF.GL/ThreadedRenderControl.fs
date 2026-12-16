@@ -192,6 +192,8 @@ type ThreadedRenderControl(runtime : Runtime, debug : IDebugConfig, samples : in
     let renderPendingLock = obj()
     let mutable renderPending = false
     
+    // Set on the UI thread when the control is disposed, read by the render thread.
+    [<VolatileField>]
     let mutable disposed = false
     
     
@@ -207,9 +209,11 @@ type ThreadedRenderControl(runtime : Runtime, debug : IDebugConfig, samples : in
                 
                 
                 let mutable ctxLock = None
-                let t = new MultimediaTimer.Trigger(16)
-                while not disposed do
-                    t.Wait()
+                use t = new MultimediaTimer.Trigger(16)
+
+                // Check after waiting, so no frame is rendered once the control is disposed. Leaving the
+                // loop disposes the trigger and stops its worker thread.
+                while (t.Wait(); not disposed) do
                     // lock renderPendingLock (fun () ->
                     //     while not renderPending do
                     //         Monitor.Wait renderPendingLock |> ignore
@@ -316,6 +320,10 @@ type ThreadedRenderControl(runtime : Runtime, debug : IDebugConfig, samples : in
             with e ->
                 Log.error "%A" e
         
+    override x.Dispose(disposing : bool) =
+        if disposing then disposed <- true
+        base.Dispose(disposing)
+
     member x.ContextHandle = contextHandle
 
     member x.DisableThreadStealing

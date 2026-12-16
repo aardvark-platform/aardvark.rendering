@@ -7,6 +7,7 @@ open System.Windows.Forms
 open System.Threading
 open System.Collections.Concurrent
 open Aardvark.Base
+open Aardvark.Rendering
 
 open Aardvark.Application
 open FSharp.Data.Adaptive

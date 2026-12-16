@@ -98,6 +98,7 @@ let tests (targets: TestTarget list) =
             Utilities.MemoryManager.tests
             Utilities.TaskUtilities.tests
             Utilities.LockedSet.tests
+            Utilities.Timer.tests
         ]
 
         testAllTargets "Other" [
