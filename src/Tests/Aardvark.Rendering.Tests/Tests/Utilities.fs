@@ -401,9 +401,8 @@ module ``Expecto Extensions`` =
                 let title = $"({index + 1} / {count}) {name}"
                 let mutable success = false
 
-                if RuntimeInformation.IsOSPlatform OSPlatform.Windows then
-                    try Console.Title <- title
-                    with _ -> ()
+                try Console.Title <- title
+                with _ -> ()
 
                 Report.Begin title
 
