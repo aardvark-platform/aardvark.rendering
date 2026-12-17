@@ -42,6 +42,7 @@ let tests (targets: TestTarget list) =
         testAllTargets "Rendering" [
             Rendering.AdaptiveFramebufferCube.tests
             Rendering.Blending.tests
+            Rendering.BlendModeHash.tests
             Rendering.ColorMasks.tests
             Rendering.Culling.tests
             Rendering.RenderTasks.tests

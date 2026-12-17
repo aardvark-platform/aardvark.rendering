@@ -1,3 +1,5 @@
+- Removed allocations when hashing enabled `BlendMode` values. Numeric hash values may differ from earlier library versions; disabled modes still hash to zero.
+
 ### 5.6.14
 - [GL] `LodRendererStats.converged` is now cleared with the input change itself; in 5.6.13 it could stay true for a few milliseconds after a camera change.
 

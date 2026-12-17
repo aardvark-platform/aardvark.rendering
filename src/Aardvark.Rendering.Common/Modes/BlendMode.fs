@@ -77,7 +77,14 @@ type BlendMode =
 
     override x.GetHashCode() =
         if x.Enabled then
-            hash x.Config
+            Aardvark.Base.HashCode.Combine(
+                int x.SourceColorFactor,
+                int x.SourceAlphaFactor,
+                int x.DestinationColorFactor,
+                int x.DestinationAlphaFactor,
+                int x.ColorOperation,
+                int x.AlphaOperation
+            )
         else
             0
 
