@@ -1,30 +1,73 @@
-- `ITextureRuntime.DownloadDepth` and `DownloadStencil` take a `NativeMatrix` target; the `Matrix` overloads are extension methods.
-- Fixed stencil downloads into an existing matrix writing only the low byte.
-- Uploads to depth, stencil and depth-stencil textures or non-color aspects throw an `ArgumentException`; fill such textures by rendering or clearing.
+### 5.7.0-prerelease0053
+- Updated to FShade 5.8
+- Added order-independent transparency for render objects with `IsTransparent` set. `IRuntime.CompileRender` takes an optional `Transparency`: `Auto` (default), `WeightedBlended`, `ABuffer` (requires fragment shader interlock) or `None`. The environment variable `AARDVARK_OIT` (`auto`, `wb`, `abuffer` or `off`) overrides it.
+- Added specialization constants via the FShade `SpecializationConstant` scope, supplied like uniforms. Vulkan compiles specialized pipelines in the background and uses the unspecialized pipeline until they are ready. GL uses an ordinary uniform block.
+- Added `EnvVar` with a documented property for each environment variable read by the libraries, which can also be set programmatically.
+- Added `IRuntime` capability queries: `SupportsMultiDrawIndirectDrawId`, `SupportsUnboundedSamplerArrays`, `SupportsShaderFloat64`, `FragmentShaderInterlock`, `MaxStorageBufferBytes`, `MaxUnboundedSamplerArrayElements` and `MaxUnboundedStorageBufferArrayElements`.
+- Added `SignatureDependentRenderObject`, which creates its render objects once the framebuffer signature is known, and `ActivationRenderObject`, which only tracks when it enters and leaves render tasks.
+- Added an `IBufferRuntime.Copy` overload for copying multiple regions at once.
+- Added `IBufferRuntime.GetMappedPointer` for host-visible buffers (always zero on GL).
+- Added `AdaptiveBuffer.ResizeInPlace` for resizing a buffer while it is being evaluated.
 - The general texture download supports depth and stencil textures (float32 and int32 gray data).
-- [GL] Fixed downloads of compressed texture windows that end at a partial edge block.
 - Compressed uploads accept windows that end at a partial edge block.
-- [GL] Renamed `ErrorFlagCheck` to `ErrorReporting` (values renumbered) and added `ErrorReporting.Ignore` (no error checks, regular context). GLFW requests a no-error context only for `Disabled` without debug output and robustness, and the context probes now check the created context. Removed `RuntimeConfig.AllowNoErrorContext`.
-- [GL] Added `DebugConfig.Robustness` for robust GLFW contexts, off by default. GLFW contexts were robust before and no longer are.
-- Removed unused types: `DrawCallSet`, `Trie` and `ILinked`.
-- [GL] Removed unused `SparseGeometryPool`, `ResizeGeometryPool` and `Config.Samples`.
-- [Sg] Removed unused `ConcurrentDeltaQueue` (and its variants), the `StepwiseProgress` and `StepwiseQueueExection` modules, and the obsolete `IndexedGeometry.Flat`.
-- Moved `MultimediaTimer` from `System.Threading` to `Aardvark.Rendering`. `Trigger` uses a high-resolution waitable timer on Windows instead of the deprecated `timeSetEvent`, ticks on a fixed schedule on all platforms, wakes waiting threads when disposed and stops its worker thread.
-- [GL] Fixed storage image bindings of array, cube and 3D textures exposing only their first layer or z-slice to shaders. This broke A-buffer transparency on AMD (Windows).
-- [Vulkan] Framebuffer copies use image copies instead of blits when attachments match in size and format, so depth-stencil attachments copy where blitting them is unsupported (e.g. D32_SFLOAT_S8_UINT on RADV). Blits and resolves now fail with a clear error when the format does not support them.
-- [GL] Shader compilation tells FShade which GLSL extensions the context supports, so no `#extension` directives are emitted for unsupported ones.
-- [Vulkan] Shader compilation tells FShade whether fragment shader interlock is supported.
-- [GPGPU] Fixed missing memory barriers in `RadixSort`, image scans and `JpegCompressor` that could lead to wrong results on GL.
-- [GL] Replaced `RuntimeConfig.UsePixelBufferObjects` with the environment variable `AARDVARK_GL_PIXEL_BUFFERS` (`on`, `pack`, `unpack` or `off`).
-- [Vulkan] The environment variable `AARDVARK_VULKAN_INLINE_COMMANDS` also applies to raytracing tasks.
+- `ComputeCommand.DispatchIndirect` takes an `IBufferRange` instead of a buffer and an offset.
+- `ITextureRuntime.DownloadDepth` and `DownloadStencil` take a `NativeMatrix` target; the `Matrix` overloads are extension methods.
 - `IRuntime.ShaderCachePath` is a `string` instead of an option, null or empty disables the on-disk shader cache.
-- [GL] Removed the `shaderCachePath` parameter of `OpenGlApplication`, set `Runtime.ShaderCachePath` instead.
-- [GL] Removed the `forceNvidia` parameter of `OpenGlApplication`. The NVIDIA GPU is forced by default, set the environment variable `AARDVARK_GL_NO_FORCE_NVIDIA` to `1` to prevent it.
-- [GLFW] Replaced the `hideCocoaMenuBar` parameter of applications with the environment variable `AARDVARK_GLFW_HIDE_COCOA_MENU_BAR`.
-- [Application.WPF.GL] Replaced `Config.useSharingControl` with the optional `controlKind` parameter of `OpenGlApplication`.
-- [Vulkan] Fixed missing output of `Debug.Printfn` in shaders when the debug report verbosity is below `Information` (e.g. `DebugConfig.Minimal`).
+- Uploads to depth, stencil and depth-stencil textures or non-color aspects throw an `ArgumentException`; fill such textures by rendering or clearing.
+- Running or updating a disposed compute or raytracing task throws an `ObjectDisposedException`.
+- Moved `MultimediaTimer` from `System.Threading` to `Aardvark.Rendering`. `Trigger` uses a high-resolution waitable timer on Windows instead of the deprecated `timeSetEvent`, ticks on a fixed schedule on all platforms, wakes waiting threads when disposed and stops its worker thread.
+- Removed unused types: `DrawCallSet`, `Trie` and `ILinked`.
+- Removed the obsolete `CreateTextureAttachment` extension methods (use `GetOutputView`) and `ColorMask.ofWriteSet`.
+- Fixed stencil downloads into an existing matrix writing only the low byte.
 - Fixed `SingleValueBuffer.create` failing for values of reference types, which broke scene graphs of indexed geometries with such single attributes even if unused.
+- [Sg] Added GPU heap rendering for scenes with many objects: `Sg.heap` and `Heap.ofRenderObjects` collapse render objects into a few indirect multi-draws with per-object data in GPU memory, allocated from a `HeapStorage` (see `runtime.CreateHeapStorage`). Intended for Vulkan.
+- [Sg] Added `Sg.transparent` and `Sg.opaque` to mark objects for order-independent transparency, and `Sg.compile'` to select the technique.
+- [Sg] Scene graph nodes create render objects directly via `IRenderSg` instead of the attribute grammar, which makes compiling large scenes several times faster. Set the environment variable `AARDVARK_LEGACY_SG` to `1` to use the attribute grammar.
+- [Sg] `Sg.colorOutput` and `Sg.writeBuffers` (and their non-adaptive variants) accept any sequence instead of a `Set`.
+- [Sg] Removed unused `ConcurrentDeltaQueue` (and its variants), the `StepwiseProgress` and `StepwiseQueueExection` modules, and the obsolete `IndexedGeometry.Flat`.
+- [Sg] Fixed `Has<Name>` uniforms always being false for vertex and instance attributes.
+- [GPGPU] Fixed missing memory barriers in `RadixSort`, image scans and `JpegCompressor` that could lead to wrong results on GL.
+- [Vulkan] Added support for unbounded sampler and storage buffer arrays, with the capacity set by `RuntimeConfig.UnboundedArrayCapacity`.
+- [Vulkan] Added support for fragment shader interlock (`VK_EXT_fragment_shader_interlock`).
+- [Vulkan] Added support for `RuntimeCommand.Dispatch`.
+- [Vulkan] Added support for binding buffer ranges as storage buffers and vertex attributes. Previously, the whole buffer was bound.
+- [Vulkan] Added the environment variable `AARDVARK_VULKAN_DEVICE` to select the physical device (`integrated`, `discrete` or part of a device name). Custom choosers can opt out with `DeviceChooser.AllowEnvironmentOverride`.
+- [Vulkan] Added the environment variable `AARDVARK_VULKAN_LIBRARY` to select the Vulkan library.
+- [Vulkan] Added the environment variable `AARDVARK_VULKAN_INLINE_COMMANDS` to avoid secondary command buffers in render, compute and raytracing tasks (always the case for MoltenVK).
+- [Vulkan] Added `Device.GetMemoryStatistics` ([#264](https://github.com/aardvark-platform/aardvark.rendering/issues/264)).
+- [Vulkan] Added `PhysicalDevice.TryGetImageFormatProperties`.
+- [Vulkan] Presentation with vsync prefers FIFO over Mailbox, which caps the frame rate.
+- [Vulkan] Reduced allocations per frame and unnecessary re-recording of command buffers.
+- [Vulkan] Improved descriptor pool management.
+- [Vulkan] Framebuffer copies use image copies instead of blits when attachments match in size and format, so depth-stencil attachments copy where blitting them is unsupported (e.g. D32_SFLOAT_S8_UINT on RADV). Blits and resolves now fail with a clear error when the format does not support them.
+- [Vulkan] Time queries return zero and log a warning if the graphics queue does not support timestamps.
+- [Vulkan] Removed the obsolete `PhysicalDevice.GetFormatFeatures` and `Surface.Size`, `MinSize` and `MaxSize`. `Swapchain.create` requires a size and replaces `create2`.
+- [Vulkan] Fixed hangs, crashes and corrupted uploads with MoltenVK.
+- [Vulkan] Fixed `PreferMoltenVK` removing all other libraries instead of trying MoltenVK first.
+- [Vulkan] Fixed framebuffer copies of multisampled attachments.
+- [Vulkan] Fixed sample shading not being enabled for fragment shaders with per-sample inputs, e.g. `gl_SampleID` was constant.
+- [Vulkan] Fixed invalid component swizzle of single-channel storage images.
+- [Vulkan] Fixed stale descriptors when an input changes while a descriptor set is released.
+- [Vulkan] Fixed pipeline statistics being reported as supported if the device features are not enabled.
+- [Vulkan] Fixed wrong `dmat4` values read from storage buffers on NVIDIA.
+- [Vulkan] Fixed resources of raytracing tasks being released before the commands have finished.
+- [Vulkan] Fixed missing output of `Debug.Printfn` in shaders when the debug report verbosity is below `Information` (e.g. `DebugConfig.Minimal`).
+- [GL] Added support for storage images in graphics pipelines.
+- [GL] Added `Context.HasExtension`.
+- [GL] Added `DebugConfig.Robustness` for robust GLFW contexts, off by default. GLFW contexts were robust before and no longer are.
+- [GL] Renamed `ErrorFlagCheck` to `ErrorReporting` (values renumbered) and added `ErrorReporting.Ignore` (no error checks, regular context). GLFW requests a no-error context only for `Disabled` without debug output and robustness, and the context probes now check the created context. Removed `RuntimeConfig.AllowNoErrorContext`.
+- [GL] Replaced `RuntimeConfig.UsePixelBufferObjects` with the environment variable `AARDVARK_GL_PIXEL_BUFFERS` (`on`, `pack`, `unpack` or `off`).
+- [GL] Removed the `forceNvidia` parameter of `OpenGlApplication`. The NVIDIA GPU is forced by default, set the environment variable `AARDVARK_GL_NO_FORCE_NVIDIA` to `1` to prevent it.
+- [GL] Removed the `shaderCachePath` parameter of `OpenGlApplication`, set `Runtime.ShaderCachePath` instead.
+- [GL] Binding a buffer range that does not cover the whole buffer throws an exception instead of binding the wrong data.
+- [GL] Shader compilation tells FShade which GLSL extensions the context supports, so no `#extension` directives are emitted for unsupported ones.
+- [GL] Removed unused `SparseGeometryPool`, `ResizeGeometryPool` and `Config.Samples`.
+- [GL] Fixed storage image bindings of array, cube and 3D textures exposing only their first layer or z-slice to shaders.
+- [GL] Fixed downloads of compressed texture windows that end at a partial edge block.
+- [GLFW] Replaced the `hideCocoaMenuBar` parameter of applications with the environment variable `AARDVARK_GLFW_HIDE_COCOA_MENU_BAR`.
 - [GLFW] Renamed `Window.Fullcreen` to `Window.Fullscreen`.
+- [Application.WPF.GL] Replaced `Config.useSharingControl` with the optional `controlKind` parameter of `OpenGlApplication`.
+- [Application.WPF.GL] Fixed `ThreadedRenderControl` not stopping its render thread when disposed.
 
 ### 5.7.0-prerelease0001
 - [Vulkan] Reworked loading of Vulkan library
