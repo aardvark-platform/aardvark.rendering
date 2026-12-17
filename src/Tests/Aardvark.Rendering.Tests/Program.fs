@@ -23,6 +23,7 @@ let tests (targets: TestTarget list) =
             Buffer.AttributeBuffer.tests
             Buffer.ManagedBuffer.tests
             Buffer.IndirectBuffer.tests
+            Buffer.SingleValue.tests
             Buffer.BufferView.tests
             Buffer.BufferViewBoundaries.tests
         ]

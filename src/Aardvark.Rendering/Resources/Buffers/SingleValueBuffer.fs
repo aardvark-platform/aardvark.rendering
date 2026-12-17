@@ -68,24 +68,44 @@ module SingleValueBuffer =
         open System.Reflection
         open System.Collections.Concurrent
 
+        /// Buffer for values of reference types, which do not satisfy the constraint of SingleValueBuffer.
+        /// They cannot be used for rendering, but attributes that are not used by a shader must not fail.
+        type UnsupportedSingleValueBuffer<'T>(value: 'T) =
+            inherit AVal.AbstractVal<IBuffer>()
+
+            let constant = AVal.constant value
+
+            override x.Compute _ : IBuffer =
+                ArrayBuffer [| value |]
+
+            interface ISingleValueBuffer with
+                member x.Value = constant
+
         [<AbstractClass; Sealed>]
         type Dispatcher() =
             static member ToSingleValueBuffer<'T when 'T : unmanaged>(value: obj) : ISingleValueBuffer =
                 SingleValueBuffer<'T>(unbox<'T> value)
 
+            static member ToUnsupportedSingleValueBuffer<'T>(value: obj) : ISingleValueBuffer =
+                UnsupportedSingleValueBuffer<'T>(unbox<'T> value)
+
         module ToSingleValueBuffer =
             type Delegate = delegate of obj -> ISingleValueBuffer
             let private flags = BindingFlags.Static ||| BindingFlags.NonPublic ||| BindingFlags.Public
-            let private definition = typeof<Dispatcher>.GetMethod(nameof Dispatcher.ToSingleValueBuffer, flags)
+            let private supported = typeof<Dispatcher>.GetMethod(nameof Dispatcher.ToSingleValueBuffer, flags)
+            let private unsupported = typeof<Dispatcher>.GetMethod(nameof Dispatcher.ToUnsupportedSingleValueBuffer, flags)
             let private delegates = ConcurrentDictionary<Type, Delegate>()
 
             let getDelegate (t: Type) =
-                delegates.GetOrAdd(t, fun t ->
+                delegates.GetOrAdd(t, fun (t: Type) ->
+                    // The runtime only checks the struct part of the unmanaged constraint.
+                    let definition = if t.IsValueType then supported else unsupported
                     let mi = definition.MakeGenericMethod [| t |]
                     unbox<Delegate> <| Delegate.CreateDelegate(typeof<Delegate>, null, mi)
                 )
 
     /// Creates a single value buffer from an untyped value.
+    /// Values of unsupported types only result in an error if the buffer is used for rendering.
     let create (value: obj) =
         let del = ToSingleValueBuffer.getDelegate <| value.GetType()
         del.Invoke(value)

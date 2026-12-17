@@ -23,6 +23,7 @@
 - [GLFW] Replaced the `hideCocoaMenuBar` parameter of applications with the environment variable `AARDVARK_GLFW_HIDE_COCOA_MENU_BAR`.
 - [Application.WPF.GL] Replaced `Config.useSharingControl` with the optional `controlKind` parameter of `OpenGlApplication`.
 - [Vulkan] Fixed missing output of `Debug.Printfn` in shaders when the debug report verbosity is below `Information` (e.g. `DebugConfig.Minimal`).
+- Fixed `SingleValueBuffer.create` failing for values of reference types, which broke scene graphs of indexed geometries with such single attributes even if unused.
 
 ### 5.7.0-prerelease0001
 - [Vulkan] Reworked loading of Vulkan library
