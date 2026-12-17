@@ -1470,7 +1470,7 @@ and Window(instance : Instance, win : nativeptr<WindowHandle>, title : string, e
         with get() = x.Invoke(fun () -> glfw.GetWindowAttrib(win, WindowAttributeGetter.Decorated))
         and set b = x.Invoke(fun () -> glfw.SetWindowAttrib(win, WindowAttributeSetter.Decorated, b))         
 
-    member x.Fullcreen
+    member x.Fullscreen
         with get() = 
             x.Invoke(fun () -> 
                 glfw.GetWindowMonitor(win) <> NativePtr.zero

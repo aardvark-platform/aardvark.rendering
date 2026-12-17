@@ -277,7 +277,7 @@ module Showcase =
             if k = Keys.Space then transact (fun () -> heapMode.Value <- not heapMode.Value))
 
         if record then
-            win.Fullcreen <- true   // (sic) aardvark's spelling of the fullscreen toggle
+            win.Fullscreen <- true
 
         let mainTask = runtime.CompileRender(win.FramebufferSignature, ros)
         // NOOVERLAY=1 skips the text overlay (PrepareGlyphs), to isolate whether the

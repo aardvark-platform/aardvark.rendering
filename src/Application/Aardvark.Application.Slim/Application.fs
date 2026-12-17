@@ -32,8 +32,8 @@ type Application(runtime : IRuntime, interop : IWindowInterop) =
                 w.MeasureGpuTime <- not w.MeasureGpuTime
                 Log.line "[Window] MeasureGpuTime: %A" w.MeasureGpuTime
             | Keys.Enter when e.Ctrl && e.Shift ->
-                w.Fullcreen <- not w.Fullcreen
-                Log.line "[Window] Fullcreen: %A" w.Fullcreen
+                w.Fullscreen <- not w.Fullscreen
+                Log.line "[Window] Fullscreen: %A" w.Fullscreen
             | _ ->
                 ()
         )
