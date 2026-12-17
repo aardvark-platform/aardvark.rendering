@@ -1167,7 +1167,7 @@ module TextureUpload =
 
             runtime |> renderQuadWithNullTexture shader randomTexture
 
-        let private uploadAndDownloadPixTexture3D (runtime : IRuntime) (size : V3i) (levels : int) (textureParams : TextureParams) =
+        let private uploadAndDownloadPixTexture3D (runtime : IRuntime) (size : V3i) (textureParams : TextureParams) =
             let expectedLevels =
                 if textureParams.HasWantMipMaps then Fun.MipmapLevels(size) else 1
 
@@ -1179,27 +1179,34 @@ module TextureUpload =
             try
                 Expect.equal texture.MipMapLevels expectedLevels "unexpected level count"
 
-                let target = texture.[TextureAspect.Color, 0, 0]
-                let result = PixVolume<uint16>(Col.Format.RGBA, size)
-                runtime.Download(target, result)
+                for level = 0 to expectedLevels - 1 do
+                    let levelSize = Fun.MipmapLevelSize(size, level)
+                    let result = PixVolume<uint16>(Col.Format.RGBA, levelSize)
+                    runtime.Download(texture.[TextureAspect.Color, level, 0], result)
 
-                PixVolume.compare V3i.Zero data result
+                    if level = 0 then
+                        PixVolume.compare V3i.Zero data result
+                    else
+                        result.Data
+                        |> Array.chunkBySize (result.Data.Length / levelSize.Z)
+                        |> Array.iteri (fun z slice ->
+                            Expect.isGreaterThan (Array.max slice) 0us $"slice {z} of level {level} all black"
+                        )
 
             finally
                 runtime.DeleteTexture(texture)
 
         let pixTexture3D (runtime : IRuntime) =
             let size = V3i(64)
-            uploadAndDownloadPixTexture3D runtime size 1 TextureParams.None
+            uploadAndDownloadPixTexture3D runtime size TextureParams.None
 
         let pixTexture3DSrgb (runtime : IRuntime) =
             let size = V3i(64)
-            uploadAndDownloadPixTexture3D runtime size 1 TextureParams.PreferSrgb
+            uploadAndDownloadPixTexture3D runtime size TextureParams.PreferSrgb
 
         let pixTexture3DMipmapGeneration (runtime : IRuntime) =
             let size = V3i(67)
-            let levels = Fun.MipmapLevels(size)
-            uploadAndDownloadPixTexture3D runtime size levels TextureParams.PreferSrgb
+            uploadAndDownloadPixTexture3D runtime size TextureParams.WantMipMaps
 
 
         let private uploadAndDownloadTextureCube (runtime : IRuntime)
