@@ -693,7 +693,7 @@ module BlockCompression =
             assert (Vec.allSmaller offset 4)
             assert (Vec.allGreaterOrEqual offset 0)
             assert (Vec.allSmallerOrEqual srcInfo.Size 4L)
-            assert (srcInfo.Size.Z >= 4L)
+            assert (srcInfo.Size.Z >= 2L)
 
             encodeBC4 offset src srcInfo dst
             encodeBC4 offset src (srcInfo.SubVolumeGreen()) (dst + 8n)
