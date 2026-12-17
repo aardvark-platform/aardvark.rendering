@@ -33,6 +33,7 @@ let tests (targets: TestTarget list) =
             Texture.TextureUpload.tests
             Texture.TextureDownload.tests
             Texture.TextureCreate.tests
+            Texture.TextureFormatSize.tests
             Texture.TextureCopy.tests
             Texture.TextureClear.tests
             Texture.TextureCompression.tests
