@@ -32,14 +32,15 @@ open Aardvark.Application.Slim
 // Basic initialization
 let app = new OpenGlApplication()
 
-// With debug and shader cache
-let app = new OpenGlApplication(forceNvidia = false, debug = true, shaderCachePath = Some "cache/")
+// With debug and custom shader cache directory (null or empty disables the on-disk cache)
+let app = new OpenGlApplication(forceNvidia = false, debug = true)
+app.Runtime.ShaderCachePath <- "cache/"
 
 // Force NVIDIA GPU on Windows (Optimus systems)
 let app = new OpenGlApplication(forceNvidia = true, debug = false)
 
 // Hide Cocoa menu bar on macOS
-let app = new OpenGlApplication(forceNvidia = true, debug = DebugLevel.None, shaderCachePath = Context.DefaultShaderCachePath, hideCocoaMenuBar = true)
+let app = new OpenGlApplication(forceNvidia = true, debug = DebugLevel.None, hideCocoaMenuBar = true)
 
 // Create window
 let win = app.CreateGameWindow(1024, 768)
@@ -341,7 +342,7 @@ let config = {
 }
 
 // Hide Cocoa menu bar
-let app = new OpenGlApplication(forceNvidia = true, debug = DebugLevel.None, shaderCachePath = Context.DefaultShaderCachePath, hideCocoaMenuBar = true)
+let app = new OpenGlApplication(forceNvidia = true, debug = DebugLevel.None, hideCocoaMenuBar = true)
 
 // Mouse coordinates are already multiplied by the window's content scale; no manual scaling
 ```

@@ -549,7 +549,7 @@ module private OpenGL =
             override x.Dispose() = cleanup()
         }
 
-type OpenGlApplication private (runtime : Runtime, shaderCachePath : Option<string>, hideCocoaMenuBar : bool) as this =
+type OpenGlApplication private (runtime : Runtime, hideCocoaMenuBar : bool) as this =
     inherit Application(runtime, OpenGL.getInterop runtime.DebugConfig, hideCocoaMenuBar)
 
     // Note: We ignore the passed parent since we determine the parent context in the CreateWindow method.
@@ -565,21 +565,16 @@ type OpenGlApplication private (runtime : Runtime, shaderCachePath : Option<stri
 
     let ctx = new Context(runtime, createContext)
 
-    do ctx.ShaderCachePath <- shaderCachePath
-       runtime.Initialize(ctx)
+    do runtime.Initialize(ctx)
 
-    new(forceNvidia : bool, debug : IDebugConfig, shaderCachePath : Option<string>,
+    new(forceNvidia : bool, debug : IDebugConfig,
         [<Optional; DefaultParameterValue(false)>] hideCocoaMenuBar : bool) =
         if forceNvidia && RuntimeInformation.IsOSPlatform OSPlatform.Windows then
             DynamicLinker.tryLoadLibrary "nvapi64.dll" |> ignore
 
-        new OpenGlApplication(new Runtime(debug), shaderCachePath, hideCocoaMenuBar)
+        new OpenGlApplication(new Runtime(debug), hideCocoaMenuBar)
 
-    new(forceNvidia : bool, debug : bool, shaderCachePath : Option<string>) =
-        new OpenGlApplication(forceNvidia, DebugLevel.ofBool debug, shaderCachePath)
-
-    new(forceNvidia : bool, debug : IDebugConfig) = new OpenGlApplication(forceNvidia, debug, Context.DefaultShaderCachePath)
-    new(forceNvidia : bool, debug : bool) = new OpenGlApplication(forceNvidia, DebugLevel.ofBool debug, Context.DefaultShaderCachePath)
+    new(forceNvidia : bool, debug : bool) = new OpenGlApplication(forceNvidia, DebugLevel.ofBool debug)
 
     new(debug : IDebugConfig) = new OpenGlApplication(true, debug)
     new(debug : bool) = new OpenGlApplication(true, DebugLevel.ofBool debug)

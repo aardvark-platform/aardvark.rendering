@@ -594,7 +594,10 @@ module ShaderProgram =
 
         device.GetCached(moduleCache, hash, fun hash ->
             match device.ShaderCachePath with
-            | Some shaderCachePath ->
+            | null | "" ->
+                compile()
+
+            | shaderCachePath ->
                 let fileName = FileCacheName.ofEffectId device true hash
                 let cacheFile = Path.Combine(shaderCachePath, fileName + ".module")
                 match tryRead inputLayout cacheFile device with
@@ -603,8 +606,6 @@ module ShaderProgram =
                     let res = compile()
                     write cacheFile res
                     res
-            | None ->
-                compile()
         )
 
     let ofEffect (effect : Effect) (mode : IndexedGeometryMode) (pass : RenderPass) (device : Device) =
@@ -639,7 +640,10 @@ module ShaderProgram =
 
         device.GetCached(effectCache, key, fun key ->
             match device.ShaderCachePath with
-            | Some shaderCachePath ->
+            | null | "" ->
+                compile()
+
+            | shaderCachePath ->
                 let cacheFile =
                     let name = FileCacheName.ofEffectKey device key
                     Path.Combine(shaderCachePath, name + ".effect")
@@ -666,9 +670,6 @@ module ShaderProgram =
                     let res = compile()
                     write cacheFile res
                     res
-
-            | None ->
-                compile()
         )
 
 

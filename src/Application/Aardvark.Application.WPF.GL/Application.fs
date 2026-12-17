@@ -7,25 +7,20 @@ open Aardvark.Application
 module Config =
     let mutable useSharingControl = false
 
-type OpenGlApplication(forceNvidia : bool, debug : IDebugConfig, shaderCachePath : Option<string>) =
-    do if forceNvidia then Aardvark.Base.DynamicLinker.tryLoadLibrary "nvapi64.dll" |> ignore
-       OpenTK.Toolkit.Init(new OpenTK.ToolkitOptions(Backend=OpenTK.PlatformBackend.PreferNative)) |> ignore
+type OpenGlApplication(forceNvidia : bool, debug : IDebugConfig) =
+    do
+        if forceNvidia then Aardvark.Base.DynamicLinker.tryLoadLibrary "nvapi64.dll" |> ignore
+        OpenTK.Toolkit.Init(OpenTK.ToolkitOptions(Backend = OpenTK.PlatformBackend.PreferNative)) |> ignore
 
     let runtime = new Runtime(debug)
     let ctx = new Context(runtime, ContextHandleOpenTK.createWithParent debug)
 
-    do ctx.ShaderCachePath <- shaderCachePath
-       runtime.Initialize(ctx)
-              
-
-    new(forceNvidia : bool, debug : bool, shaderCachePath : Option<string>) =
-        new OpenGlApplication(forceNvidia, DebugLevel.ofBool debug, shaderCachePath)
+    do runtime.Initialize(ctx)
 
     new() = new OpenGlApplication(true, false)
     new(debug : IDebugConfig) = new OpenGlApplication(true, debug)
     new(debug : bool) = new OpenGlApplication(true, debug)
-    new(forceNvidia, debug : IDebugConfig) = new OpenGlApplication(forceNvidia, debug, Context.DefaultShaderCachePath)
-    new(forceNvidia, debug : bool) = new OpenGlApplication(forceNvidia, debug, Context.DefaultShaderCachePath)
+    new(forceNvidia : bool, debug : bool) = new OpenGlApplication(forceNvidia, DebugLevel.ofBool debug)
 
     member x.Context = ctx
     member x.Runtime = runtime

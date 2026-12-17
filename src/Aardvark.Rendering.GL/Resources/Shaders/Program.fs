@@ -796,7 +796,10 @@ module ProgramExtensions =
                 ""
 
         let private tryGetCacheFile (extension : string) (context : Context) (key : ShaderCacheKey) =
-            context.ShaderCachePath |> Option.map (fun prefix ->
+            let prefix = context.ShaderCachePath
+
+            if String.IsNullOrEmpty prefix then None
+            else
                 // NOTE: context.Diver represents information obtained by primary context
                 // -> possible that resource context have been created differently
                 // -> use driver information from actual context
@@ -834,8 +837,7 @@ module ProgramExtensions =
                           layeredShaderInputs = false }
 
                 let hash = pickler.ComputeHash((fsharpCoreVersion, key)).Hash |> Guid
-                Path.combine [prefix; string hash + "." + extension]
-            )
+                Some <| Path.combine [prefix; string hash + "." + extension]
 
         let write (key : ShaderCacheKey) (program : Program) =
             let extension, getData =

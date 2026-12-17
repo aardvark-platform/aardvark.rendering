@@ -188,7 +188,10 @@ module ComputeProgram =
     let ofFShade (shader : FShade.ComputeShader) (device : Device) =
         device.GetCached(cache, shader, fun shader ->
             match device.ShaderCachePath with
-            | Some shaderCachePath ->
+            | null | "" ->
+                ofFShadeInternal shader device
+
+            | shaderCachePath ->
                 let fileName = ShaderProgram.FileCacheName.ofEffectId device false shader.csId
                 let file = Path.Combine(shaderCachePath, fileName + ".compute")
 
@@ -212,9 +215,6 @@ module ComputeProgram =
                     let shader = ofFShadeInternal shader device
                     write file shader
                     shader
-
-            | None ->
-                ofFShadeInternal shader device
         )
 
     let ofFunction (f : 'a -> 'b) (device : Device) =

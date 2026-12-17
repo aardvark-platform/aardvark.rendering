@@ -186,13 +186,6 @@ type MemoryUsage() =
 [<AllowNullLiteral>]
 type Context(runtime : IRuntime, createContext : ContextHandle option -> ContextHandle) as this =
 
-    static let defaultShaderCachePath =
-        Path.combine [
-            CachingProperties.CacheDirectory
-            "Shaders"
-            "OpenGL"
-        ]
-
     // Hidden unused context for sharing.
     // Note: If None is passed to createContext, it's up to the implementation how to choose the parent.
     let parentContext =
@@ -251,7 +244,12 @@ type Context(runtime : IRuntime, createContext : ContextHandle option -> Context
 
     let mutable maxShaderStorageBlockSize : Option<uint64> = None
 
-    let mutable shaderCachePath : Option<string> = Some defaultShaderCachePath
+    let mutable shaderCachePath =
+        Path.combine [
+            CachingProperties.CacheDirectory
+            "Shaders"
+            "OpenGL"
+        ]
 
     let formatSampleCounts = FastConcurrentDict()
 
@@ -280,9 +278,7 @@ type Context(runtime : IRuntime, createContext : ContextHandle option -> Context
 
     member internal x.ShaderCache = shaderCache
 
-    // TODO: Why is this an option?
-    static member DefaultShaderCachePath = Some defaultShaderCachePath
-
+    /// Gets or sets the directory of the on-disk shader cache. The cache is disabled if the path is null or empty.
     member x.ShaderCachePath
         with get() = shaderCachePath
         and set p = shaderCachePath <- p

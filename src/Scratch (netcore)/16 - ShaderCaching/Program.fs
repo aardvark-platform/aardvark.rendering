@@ -16,7 +16,7 @@ let main argv =
     use app = new VulkanApplication(debug = true)
     //use app = new OpenGlApplication()
     let runtime = app.Runtime :> IRuntime
-    runtime.ShaderCachePath <- None
+    runtime.ShaderCachePath <- null
 
     // create a game window (better for measuring fps)
     use win = app.CreateGameWindow(samples = 8)

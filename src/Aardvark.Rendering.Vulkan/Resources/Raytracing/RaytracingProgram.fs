@@ -351,10 +351,12 @@ module RaytracingProgram =
 
 
         let private tryGetCacheFile (device : Device) (id : string) =
-            device.ShaderCachePath |> Option.map (fun prefix ->
+            let prefix = device.ShaderCachePath
+
+            if System.String.IsNullOrEmpty prefix then None
+            else
                 let hash = ShaderProgram.FileCacheName.ofEffectId device false id
-                Path.combine [prefix; hash + ".rtx"]
-            )
+                Some <| Path.combine [prefix; hash + ".rtx"]
 
         let tryRead (device : Device) (effect : FShade.RaytracingEffect) =
             tryGetCacheFile device effect.Id

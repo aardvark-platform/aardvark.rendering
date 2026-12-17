@@ -70,8 +70,8 @@ type Device private (physicalDevice: PhysicalDevice, extensions: string seq, sel
     let onDispose = Event<unit>()
     let onDisposeObservable = onDispose.Publish
 
-    let mutable shaderCachePath : Option<string> =
-        Some <| Path.combine [
+    let mutable shaderCachePath =
+        Path.combine [
             CachingProperties.CacheDirectory
             "Shaders"
             "Vulkan"
@@ -220,6 +220,7 @@ type Device private (physicalDevice: PhysicalDevice, extensions: string seq, sel
 
     member x.CopyEngine = copyEngine.Value
 
+    /// Gets or sets the directory of the on-disk shader cache. The cache is disabled if the path is null or empty.
     member x.ShaderCachePath
         with get() = shaderCachePath
         and set p = shaderCachePath <- p

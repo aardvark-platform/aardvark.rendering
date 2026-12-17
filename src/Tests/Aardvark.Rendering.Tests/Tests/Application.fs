@@ -33,7 +33,7 @@ type ITestApplication =
     abstract member Runtime : IRuntime
 
 type TestApplication(inner : ITestApplication, onExit : bool -> unit) =
-    do inner.Runtime.ShaderCachePath <- None
+    do inner.Runtime.ShaderCachePath <- null
     let mutable completed = false
 
     member x.Runtime = inner.Runtime

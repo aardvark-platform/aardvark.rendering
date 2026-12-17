@@ -144,8 +144,8 @@ and IRuntime =
 
     abstract member CreateGeometryPool : Map<Symbol, Type> -> IGeometryPool
 
-    /// Gets or sets the path of the shader cache.
-    abstract member ShaderCachePath : Option<string> with get, set
+    /// Gets or sets the directory of the on-disk shader cache. The cache is disabled if the path is null or empty.
+    abstract member ShaderCachePath : string with get, set
 
 [<AbstractClass; Sealed; Extension>]
 type RenderTaskRunExtensions() =

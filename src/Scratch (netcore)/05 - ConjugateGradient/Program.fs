@@ -1563,7 +1563,7 @@ let reconstruct (runtime : IRuntime) =
 [<EntryPoint>]
 let main argv = 
     use app = new HeadlessVulkanApplication()
-    //app.Runtime.ShaderCachePath <- None
+    //app.Runtime.ShaderCachePath <- null
     let runtime = app.Runtime :> IRuntime
     
     reconstruct runtime

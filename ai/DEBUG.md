@@ -448,7 +448,7 @@ let task = runtime.CompileRender(signature, scene)
 // 4. Look for compilation errors in log
 
 // If shader is cached, delete cache to force recompilation:
-// Delete: <CachingProperties.CacheDirectory>/Shaders/OpenGL or /Shaders/Vulkan (or set runtime.ShaderCachePath)
+// Delete: <CachingProperties.CacheDirectory>/Shaders/OpenGL or /Shaders/Vulkan (or set runtime.ShaderCachePath to null to disable it)
 ```
 
 ### 6.2 "Validation Errors (Vulkan)"

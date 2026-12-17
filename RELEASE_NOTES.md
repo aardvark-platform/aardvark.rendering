@@ -17,6 +17,8 @@
 - [GPGPU] Fixed missing memory barriers in `RadixSort`, image scans and `JpegCompressor` that could lead to wrong results on GL.
 - [GL] Replaced `RuntimeConfig.UsePixelBufferObjects` with the environment variable `AARDVARK_GL_PIXEL_BUFFERS` (`on`, `pack`, `unpack` or `off`).
 - [Vulkan] The environment variable `AARDVARK_VULKAN_INLINE_COMMANDS` also applies to raytracing tasks.
+- `IRuntime.ShaderCachePath` is a `string` instead of an option, null or empty disables the on-disk shader cache.
+- [GL] Removed the `shaderCachePath` parameter of `OpenGlApplication`, set `Runtime.ShaderCachePath` instead.
 
 ### 5.7.0-prerelease0001
 - [Vulkan] Reworked loading of Vulkan library
