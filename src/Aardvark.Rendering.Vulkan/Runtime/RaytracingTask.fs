@@ -175,6 +175,9 @@ type RaytracingTask(manager : ResourceManager, pipeline : RaytracingPipelineStat
         else
             device.ComputeFamily, fun () -> device.ComputeToken
 
+    // If set, the commands are recorded inline into the primary buffer on every run.
+    let useInline = device.UseInlineCommands
+
     let pool = family.CreateCommandPool()
     let inner = pool.CreateCommandBuffer(CommandBufferLevel.Secondary)
 
@@ -188,7 +191,7 @@ type RaytracingTask(manager : ResourceManager, pipeline : RaytracingPipelineStat
     let mutable currentEffect = compiled.Effect
     let mutable isDisposed = false
 
-    let updateCommandResources (t : AdaptiveToken) (rt : RenderToken) =
+    let updateCommandResources (t : AdaptiveToken) (rt : RenderToken) (action : unit -> unit) =
         let effect = effect.GetValue t
 
         if effect <> currentEffect then
@@ -206,7 +209,7 @@ type RaytracingTask(manager : ResourceManager, pipeline : RaytracingPipelineStat
             let commandChanged =
                 compiled.Update t
 
-            if commandChanged || resourcesChanged then
+            if not useInline && (commandChanged || resourcesChanged) then
                 if device.DebugConfig.PrintRenderTaskRecompile then
                     let cause =
                         String.concat "; " [
@@ -224,6 +227,8 @@ type RaytracingTask(manager : ResourceManager, pipeline : RaytracingPipelineStat
                     inner.Enqueue cmd
 
                 inner.End()
+
+            action()
         )
 
     member val Name : string = null with get, set
@@ -237,7 +242,7 @@ type RaytracingTask(manager : ResourceManager, pipeline : RaytracingPipelineStat
             if x.OutOfDate then
                 use _ = renderToken.Use()
                 use _ = getDeviceToken()
-                updateCommandResources token renderToken
+                updateCommandResources token renderToken ignore
         )
 
     member x.Run(token : AdaptiveToken, renderToken : RenderToken) =
@@ -248,23 +253,28 @@ type RaytracingTask(manager : ResourceManager, pipeline : RaytracingPipelineStat
 
             use _ = renderToken.Use()
             use dt = getDeviceToken()
-            updateCommandResources token renderToken
 
-            let vulkanQueries = renderToken.GetVulkanQueries(onlyTimeQueries = true)
+            updateCommandResources token renderToken (fun _ ->
+                let vulkanQueries = renderToken.GetVulkanQueries(onlyTimeQueries = true)
 
-            dt.perform {
-                do! Command.BeginLabel(x.Name ||? "Raytracing Task", DebugColor.RaytracingTask)
+                dt.perform {
+                    do! Command.BeginLabel(x.Name ||? "Raytracing Task", DebugColor.RaytracingTask)
 
-                for q in vulkanQueries do
-                    do! Command.Begin q
+                    for q in vulkanQueries do
+                        do! Command.Begin q
 
-                do! Command.Execute inner
+                    if useInline then
+                        for cmd in compiled.Commands do
+                            do! cmd
+                    else
+                        do! Command.Execute inner
 
-                for q in vulkanQueries do
-                    do! Command.End q
+                    for q in vulkanQueries do
+                        do! Command.End q
 
-                do! Command.EndLabel()
-            }
+                    do! Command.EndLabel()
+                }
+            )
         )
 
     member x.Dispose() =

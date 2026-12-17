@@ -269,6 +269,13 @@ type Device private (physicalDevice: PhysicalDevice, extensions: string seq, sel
         not <| RuntimeConfig.SuppressUpdateAfterBind &&
         x.IsExtensionEnabled EXTDescriptorIndexing.Name
 
+    /// Returns whether tasks record their commands directly into the primary command buffer on every run
+    /// instead of executing secondary command buffers, as vkCmdExecuteCommands crashes on MoltenVK (portability subset).
+    /// EnvVar.AARDVARK_VULKAN_INLINE_COMMANDS forces this on any device, for testing.
+    member x.UseInlineCommands =
+        x.IsExtensionEnabled KHRPortabilitySubset.Name ||
+        EnvVar.IsEnabled EnvVar.AARDVARK_VULKAN_INLINE_COMMANDS
+
     member x.MinMemoryMapAlignment = physicalDevice.Limits.Memory.MinMemoryMapAlignment
     member x.MinTexelBufferOffsetAlignment = physicalDevice.Limits.Memory.MinTexelBufferOffsetAlignment
     member x.MinUniformBufferOffsetAlignment = physicalDevice.Limits.Memory.MinUniformBufferOffsetAlignment

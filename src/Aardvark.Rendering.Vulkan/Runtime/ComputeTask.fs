@@ -635,12 +635,8 @@ module internal ComputeTaskInternals =
             else
                 device.ComputeFamily, fun () -> device.ComputeToken
 
-        // MoltenVK (portability subset) crashes in vkCmdExecuteCommands when executing a
-        // secondary command buffer, so compute command streams are replayed inline into
-        // the primary buffer instead (the same switch as the render task's useInline).
-        let useInline =
-            device.IsExtensionEnabled KHRPortabilitySubset.Name ||
-            EnvVar.IsEnabled EnvVar.AARDVARK_VULKAN_INLINE_COMMANDS
+        // If set, compute command streams are replayed inline into the primary buffer on every run.
+        let useInline = device.UseInlineCommands
 
         let pool = family.CreateCommandPool(CommandPoolFlags.ResetBuffer)
         let secondary = System.Collections.Generic.List<CommandBuffer>()

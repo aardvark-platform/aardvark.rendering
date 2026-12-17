@@ -2354,15 +2354,11 @@ type CommandTask(manager : ResourceManager, renderPass : RenderPass, command : R
     let pool = device.GraphicsFamily.CreateCommandPool()
     let inner = pool.CreateCommandBuffer(CommandBufferLevel.Secondary)
 
-    // MoltenVK (portability subset) crashes in vkCmdExecuteCommands when executing
-    // our secondary (VKVM) command buffer. On such devices the VKVM command stream
-    // is replayed inline into the primary buffer every frame (VkSubpassContents.Inline):
-    // the stream is still the same mutable VKVM stream, it is just re-emitted per frame
-    // instead of being recorded once into a reusable secondary buffer.
-    // EnvVar.AARDVARK_VULKAN_INLINE_COMMANDS forces this path on any device, for testing.
-    let useInline =
-        device.IsExtensionEnabled KHRPortabilitySubset.Name ||
-        EnvVar.IsEnabled EnvVar.AARDVARK_VULKAN_INLINE_COMMANDS
+    // If set, the VKVM command stream is replayed inline into the primary buffer every
+    // frame (VkSubpassContents.Inline): the stream is still the same mutable VKVM stream,
+    // it is just re-emitted per frame instead of being recorded once into a reusable
+    // secondary buffer.
+    let useInline = device.UseInlineCommands
 
     let stats = NativePtr.alloc 1
     let resources = ResourceLocationSet()

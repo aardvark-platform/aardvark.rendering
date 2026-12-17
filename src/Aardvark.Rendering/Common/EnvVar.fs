@@ -111,7 +111,8 @@ type EnvVar private () =
     /// Set to 1 to replay Vulkan command streams inline into the primary command buffer instead of
     /// recording them into secondary command buffers, which MoltenVK (portability subset) devices do
     /// unconditionally because vkCmdExecuteCommands crashes there. For testing that path on a
-    /// conformant driver. Read by the Vulkan render and compute tasks when they are created.
+    /// conformant driver. Read by the Vulkan render, compute and raytracing tasks when they
+    /// are created.
     static member AARDVARK_VULKAN_INLINE_COMMANDS
         with get () = vulkanInlineCommands.Value
         and set (value : string) = vulkanInlineCommands.Value <- value
