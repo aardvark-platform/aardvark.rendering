@@ -590,17 +590,6 @@ module BlockCompression =
             let computePaletteU = computePalette 0uy 255uy
             let computePaletteS = computePalette -127y 127y
 
-            let inline computeIndices (palette : int16[]) (values : NativeMatrix< ^T>) =
-                let mutable indices = Matrix<uint8>(values.Size.XY)
-
-                for y = 0 to int values.SY - 1 do
-                    for x = 0 to int values.SX - 1 do
-                        let value = int16 values.[x, y]
-                        let index = palette |> Array.minIndexBy (fun ci -> if value > ci then value - ci else ci - value)
-                        indices.[x, y] <- uint8 index
-
-                indices
-
         let inline private encode (computePalette : ^T -> ^T -> int16[]) (offset : V2i) (src : nativeint) (srcInfo : VolumeInfo) (dst : nativeint) =
             assert (Vec.allSmaller offset 4)
             assert (Vec.allGreaterOrEqual offset 0)
@@ -611,7 +600,6 @@ module BlockCompression =
 
             let r0, r1 = computeEndpoints src
             let palette = computePalette r0 r1
-            let indices = computeIndices palette src
 
             let pRed = NativePtr.ofNativeInt< ^T> dst
             let pIndices = NativePtr.toByRef (NativePtr.ofNativeInt<Indices> (dst + 2n))
@@ -621,7 +609,9 @@ module BlockCompression =
 
             for y = offset.Y to size.Y - 1 do
                 for x = offset.X to size.X - 1 do
-                    pIndices.[x, y] <- indices.[x, y]
+                    let value = int16 src.[x, y]
+                    let index = palette |> Array.minIndexBy (fun ci -> if value > ci then value - ci else ci - value)
+                    pIndices.[x, y] <- uint8 index
 
         let encodeU = encode computePaletteU
         let encodeS = encode computePaletteS

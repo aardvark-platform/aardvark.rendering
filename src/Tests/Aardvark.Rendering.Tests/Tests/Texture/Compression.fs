@@ -363,6 +363,134 @@ module TextureCompression =
                     Expect.equal (CompressionMode.numberOfBlocks size mode) V3i.One "At least one block per axis"
                     Expect.equal (CompressionMode.sizeInBytes size mode) bytesPerBlock "At least one block"
 
+    module private SelectorEncoding =
+
+        let private modes = [CompressionMode.BC4 false; CompressionMode.BC4 true; CompressionMode.BC5 false; CompressionMode.BC5 true; CompressionMode.BC3]
+
+        let private source mode (size : V2i) pattern layout =
+            let signed = mode = CompressionMode.BC4 true || mode = CompressionMode.BC5 true
+            let dx, dy, dc =
+                match layout with
+                | "packed" -> 4L, int64 size.X * 4L, 1L
+                | "padded" -> 7L, int64 size.X * 7L + 11L, 1L
+                | _ -> -1L, -(int64 size.X + 3L), (int64 size.X + 3L) * int64 size.Y + 5L
+            let origin = 16L - min 0L ((int64 size.X - 1L) * dx) - min 0L ((int64 size.Y - 1L) * dy)
+            let last = origin + max 0L ((int64 size.X - 1L) * dx) + max 0L ((int64 size.Y - 1L) * dy) + 3L * dc
+            let data = Array.create (int last + 17) 0xCDuy
+            let info = VolumeInfo(origin, V3l(size.X, size.Y, 4), V3l(dx, dy, dc))
+            for y in 0 .. size.Y - 1 do
+                for x in 0 .. size.X - 1 do
+                    for channel in 0 .. 3 do
+                        let value =
+                            if mode = CompressionMode.BC3 && channel < 3 then
+                                if channel = 0 then 255 else 0
+                            elif pattern = "constant" then
+                                if signed then -37 + 17 * channel else 83 + 13 * channel
+                            elif pattern = "ties" then
+                                let hi, lo = if signed then 7, -7 else 14, 0
+                                [|hi; lo; hi - 1; lo + 1|].[(x + size.X * y + (if mode = CompressionMode.BC3 then 0 else 5 * channel)) % 4]
+                            else
+                                let raw =
+                                    if x = 0 && y = 0 then 0
+                                    elif x = 1 && y = 0 then 255
+                                    else (31 * x + 73 * y + 53 * channel + 19) % 256
+                                if signed then raw - 128 else raw
+                        data.[int (origin + int64 x * dx + int64 y * dy + int64 channel * dc)] <- byte (value &&& 255)
+            data, info
+
+        let private packChannel (data : byte[]) (info : VolumeInfo) signed channel bx by width height (offset : V2i) (destination : byte[]) start =
+            let value x y =
+                let raw = int data.[int (info.Origin + int64 (bx + x) * info.Delta.X + int64 (by + y) * info.Delta.Y + int64 channel * info.Delta.Z)]
+                if signed && raw >= 128 then raw - 256 else raw
+            let values = [| for y in 0 .. height - 1 do for x in 0 .. width - 1 do yield value x y |]
+            let hi, lo = Array.max values, Array.min values
+            let palette =
+                if hi > lo then
+                    [| yield hi; yield lo
+                       for weight in 6 .. -1 .. 1 do yield (weight * hi + (7 - weight) * lo) / 7 |]
+                else
+                    [| yield hi; yield lo
+                       for weight in 4 .. -1 .. 1 do yield (weight * hi + (5 - weight) * lo) / 5
+                       yield (if signed then -127 else 0)
+                       yield (if signed then 127 else 255) |]
+            destination.[start] <- byte (hi &&& 255)
+            destination.[start + 1] <- byte (lo &&& 255)
+            let mutable packed = 0UL
+            for i in 0 .. 5 do packed <- packed ||| (uint64 destination.[start + 2 + i] <<< (8 * i))
+            for y in offset.Y .. height - 1 do
+                for x in offset.X .. width - 1 do
+                    let mutable best = 0
+                    let mutable distance = System.Int32.MaxValue
+                    for i in 0 .. 7 do
+                        let candidate = abs (value x y - palette.[i])
+                        if candidate < distance then
+                            best <- i
+                            distance <- candidate
+                    let shift = 3 * (4 * y + x)
+                    packed <- (packed &&& ~~~(7UL <<< shift)) ||| (uint64 best <<< shift)
+            for i in 0 .. 5 do destination.[start + 2 + i] <- byte ((packed >>> (8 * i)) &&& 255UL)
+
+        let private check mode size pattern layout fill =
+            let data, info = source mode size pattern layout
+            let before = Array.copy data
+            let blockBytes = if mode = CompressionMode.BC4 false || mode = CompressionMode.BC4 true then 8 else 16
+            let blocksX, blocksY = (size.X + 3) / 4, (size.Y + 3) / 4
+            let output = Array.create (blocksX * blocksY * blockBytes + 32) 0xCDuy
+            Array.fill output 16 (output.Length - 32) fill
+            let expected = Array.copy output
+            data |> NativePtr.pinArr (fun src ->
+                if mode = CompressionMode.BC3 then
+                    let color = Array.create (blocksX * blocksY * 8) fill
+                    let rgbInfo = VolumeInfo(info.Origin, V3l(size.X, size.Y, 3), info.Delta)
+                    color |> NativePtr.pinArr (fun dst -> BlockCompression.encode CompressionMode.BC1 src.Address rgbInfo dst.Address)
+                    for block in 0 .. blocksX * blocksY - 1 do Array.blit color (block * 8) expected (16 + block * 16 + 8) 8
+                output |> NativePtr.pinArr (fun dst -> BlockCompression.encode mode src.Address info (dst.Address + 16n))
+            )
+            let signed = mode = CompressionMode.BC4 true || mode = CompressionMode.BC5 true
+            for by in 0 .. blocksY - 1 do
+                for bx in 0 .. blocksX - 1 do
+                    let start = 16 + (by * blocksX + bx) * blockBytes
+                    let width, height = min 4 (size.X - bx * 4), min 4 (size.Y - by * 4)
+                    let channel = if mode = CompressionMode.BC3 then 3 else 0
+                    packChannel data info signed channel (bx * 4) (by * 4) width height V2i.Zero expected start
+                    if mode = CompressionMode.BC5 false || mode = CompressionMode.BC5 true then
+                        packChannel data info signed 1 (bx * 4) (by * 4) width height V2i.Zero expected (start + 8)
+            let context = $"mode={mode}, size={size}, pattern={pattern}, layout={layout}, fill={fill}"
+            Expect.equal output expected (context + ": exact endpoints, first-index selectors, untouched bits and guards")
+            Expect.equal data before (context + ": source and padding unchanged")
+            if pattern = "ties" && size = V2i(4, 4) then
+                // Endpoints 14/0 (or 7/-7) put these samples halfway between palette entries.
+                let firstRow = uint16 output.[18] ||| (uint16 output.[19] <<< 8)
+                Expect.equal ((firstRow >>> 6) &&& 7us) 0us (context + ": first equal-distance index wins for high midpoint")
+                Expect.equal ((firstRow >>> 9) &&& 7us) 1us (context + ": first equal-distance index wins for low midpoint")
+
+        let exactBytes() =
+            for mode in modes do
+                for size in [V2i(1, 1); V2i(4, 4); V2i(3, 2); V2i(7, 5); V2i(8, 4)] do
+                    for pattern in ["constant"; "ties"; "variation"] do
+                        for layout in ["packed"; "padded"; "planar mirrored"] do
+                            for fill in [0uy; 0xA5uy] do check mode size pattern layout fill
+
+        let offsets() =
+            let typ = typeof<IRuntime>.Assembly.GetType("Aardvark.Rendering.BlockCompression+BC4", true)
+            let flags = System.Reflection.BindingFlags.Static ||| System.Reflection.BindingFlags.Public ||| System.Reflection.BindingFlags.NonPublic
+            for signed, name in [false, "encodeU"; true, "encodeS"] do
+                let encode = typ.GetProperty(name, flags).GetValue(null) :?> (V2i -> nativeint -> VolumeInfo -> nativeint -> unit)
+                let mode = CompressionMode.BC4 signed
+                for pattern in ["constant"; "ties"; "variation"] do
+                    for fill in [0uy; 0xA5uy] do
+                        for size, offset in [V2i(4, 4), V2i(1, 1); V2i(4, 4), V2i(3, 2); V2i(4, 4), V2i(0, 3); V2i(3, 2), V2i(3, 2)] do
+                            let data, info = source mode size pattern "padded"
+                            let before = Array.copy data
+                            let output = Array.create 40 0xCDuy
+                            Array.fill output 16 8 fill
+                            let expected = Array.copy output
+                            packChannel data info signed 0 0 0 size.X size.Y offset expected 16
+                            data |> NativePtr.pinArr (fun src -> output |> NativePtr.pinArr (fun dst -> encode offset src.Address info (dst.Address + 16n)))
+                            let context = $"signed={signed}, size={size}, pattern={pattern}, fill={fill}, offset={offset}"
+                            Expect.equal output expected (context + ": exact offset selection with earlier and surrounding bits untouched")
+                            Expect.equal data before (context + ": source unchanged")
+
     module private EndpointEncoding =
 
         let private modes = [CompressionMode.BC1; CompressionMode.BC2; CompressionMode.BC3]
@@ -612,6 +740,9 @@ module TextureCompression =
 
     let tests (target: TestTarget) =
         [
+            "Encoding.Exact BC4-family selectors",               SelectorEncoding.exactBytes
+            "Encoding.Selector offsets preserve untouched bits", SelectorEncoding.offsets
+
             "Encoding.Chromatic endpoint variation",           EndpointEncoding.chromaticBlocks
             "Encoding.Partial and multiple chromatic blocks",  EndpointEncoding.partialAndMultipleBlocks
             "Encoding.Solid colors and grayscale",             EndpointEncoding.solidAndGrayscale
