@@ -134,8 +134,8 @@ module internal Vulkan =
                 ()
         }
 
-type VulkanApplication private (app : HeadlessVulkanApplication, hideCocoaMenuBar : bool) =
-    inherit Application(app.Runtime, Vulkan.interop, hideCocoaMenuBar)
+type VulkanApplication private (app : HeadlessVulkanApplication) =
+    inherit Application(app.Runtime, Vulkan.interop)
 
     static let surfaceExtensions =
         Instance.AvailableGlobalExtensions
@@ -163,17 +163,15 @@ type VulkanApplication private (app : HeadlessVulkanApplication, hideCocoaMenuBa
     new(debug : IDebugConfig,
         [<Optional; DefaultParameterValue(null : string seq)>] extensions : string seq,
         [<Optional; DefaultParameterValue(null : Func<DeviceFeatures, DeviceFeatures>)>] deviceFeatures: Func<DeviceFeatures, DeviceFeatures>,
-        [<Optional; DefaultParameterValue(null : IDeviceChooser)>] deviceChooser: IDeviceChooser,
-        [<Optional; DefaultParameterValue(false)>] hideCocoaMenuBar : bool) =
+        [<Optional; DefaultParameterValue(null : IDeviceChooser)>] deviceChooser: IDeviceChooser) =
         let app = new HeadlessVulkanApplication(debug, getExtensions extensions, (fun _ -> Seq.empty), deviceFeatures, deviceChooser)
-        new VulkanApplication(app, hideCocoaMenuBar)
+        new VulkanApplication(app)
 
     new([<Optional; DefaultParameterValue(false)>] debug : bool,
         [<Optional; DefaultParameterValue(null : string seq)>] extensions : string seq,
         [<Optional; DefaultParameterValue(null : Func<DeviceFeatures, DeviceFeatures>)>] deviceFeatures: Func<DeviceFeatures, DeviceFeatures>,
-        [<Optional; DefaultParameterValue(null : IDeviceChooser)>] deviceChooser: IDeviceChooser,
-        [<Optional; DefaultParameterValue(false)>] hideCocoaMenuBar : bool) =
-        new VulkanApplication(DebugLevel.ofBool debug, extensions, deviceFeatures, deviceChooser, hideCocoaMenuBar)
+        [<Optional; DefaultParameterValue(null : IDeviceChooser)>] deviceChooser: IDeviceChooser) =
+        new VulkanApplication(DebugLevel.ofBool debug, extensions, deviceFeatures, deviceChooser)
 
     member x.Runtime = app.Runtime
 

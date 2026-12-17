@@ -549,8 +549,8 @@ module private OpenGL =
             override x.Dispose() = cleanup()
         }
 
-type OpenGlApplication private (runtime : Runtime, hideCocoaMenuBar : bool) as this =
-    inherit Application(runtime, OpenGL.getInterop runtime.DebugConfig, hideCocoaMenuBar)
+type OpenGlApplication private (runtime : Runtime) as this =
+    inherit Application(runtime, OpenGL.getInterop runtime.DebugConfig)
 
     // Note: We ignore the passed parent since we determine the parent context in the CreateWindow method.
     // This is always the first created context and should therefore match the passed one anyway.
@@ -567,9 +567,9 @@ type OpenGlApplication private (runtime : Runtime, hideCocoaMenuBar : bool) as t
 
     do runtime.Initialize(ctx)
 
-    new(debug : IDebugConfig, [<Optional; DefaultParameterValue(false)>] hideCocoaMenuBar : bool) =
+    new(debug : IDebugConfig) =
         Driver.tryForceNvidia()
-        new OpenGlApplication(new Runtime(debug), hideCocoaMenuBar)
+        new OpenGlApplication(new Runtime(debug))
 
     new([<Optional; DefaultParameterValue(false)>] debug : bool) = new OpenGlApplication(DebugLevel.ofBool debug)
 

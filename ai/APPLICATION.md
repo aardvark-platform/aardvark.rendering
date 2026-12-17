@@ -36,9 +36,6 @@ let app = new OpenGlApplication()
 let app = new OpenGlApplication(debug = true)
 app.Runtime.ShaderCachePath <- "cache/"
 
-// Hide Cocoa menu bar on macOS
-let app = new OpenGlApplication(debug = DebugLevel.None, hideCocoaMenuBar = true)
-
 // Create window
 let win = app.CreateGameWindow(1024, 768)
 win.RenderTask <- renderTask
@@ -339,8 +336,9 @@ let config = {
         physicalSize = true  // Use native resolution (2x for retina)
 }
 
-// Hide Cocoa menu bar
-let app = new OpenGlApplication(debug = DebugLevel.None, hideCocoaMenuBar = true)
+// Dock icon and menu bar appear once Run() is called with a window. Keep them hidden with the environment
+// variable AARDVARK_GLFW_HIDE_COCOA_MENU_BAR=1, or before creating the application:
+EnvVar.AARDVARK_GLFW_HIDE_COCOA_MENU_BAR <- "1"
 
 // Mouse coordinates are already multiplied by the window's content scale; no manual scaling
 ```

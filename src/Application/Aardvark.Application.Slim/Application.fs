@@ -9,8 +9,8 @@ open System.Runtime.InteropServices
 
 /// Base class for GLFW-based applications.
 [<AbstractClass>]
-type Application(runtime : IRuntime, interop : IWindowInterop, hideCocoaMenuBar : bool) =
-    let glfw = new Instance(runtime, interop, hideCocoaMenuBar)
+type Application(runtime : IRuntime, interop : IWindowInterop) =
+    let glfw = new Instance(runtime, interop)
 
     member x.Instance = glfw
 

@@ -49,6 +49,7 @@ type private EnvVarCell(name : string) =
 [<AbstractClass; Sealed>]
 type EnvVar private () =
 
+    static let glfwHideCocoaMenuBar = EnvVarCell "AARDVARK_GLFW_HIDE_COCOA_MENU_BAR"
     static let glNoForceNvidia = EnvVarCell "AARDVARK_GL_NO_FORCE_NVIDIA"
     static let glPixelBuffers = EnvVarCell "AARDVARK_GL_PIXEL_BUFFERS"
     static let vulkanInlineCommands = EnvVarCell "AARDVARK_VULKAN_INLINE_COMMANDS"
@@ -141,6 +142,15 @@ type EnvVar private () =
     static member AARDVARK_VULKAN_DEVICE
         with get () = vulkanDevice.Value
         and set (value : string) = vulkanDevice.Value <- value
+
+    // Aardvark.Application.Slim
+
+    /// Set to 1 to keep the dock icon and menu bar hidden on macOS even when a window is shown. By default,
+    /// they appear once the application runs with a window and stay hidden for offscreen applications.
+    /// Has no effect on other platforms. Read when a GLFW application is created.
+    static member AARDVARK_GLFW_HIDE_COCOA_MENU_BAR
+        with get () = glfwHideCocoaMenuBar.Value
+        and set (value : string) = glfwHideCocoaMenuBar.Value <- value
 
     // Aardvark.SceneGraph
 
