@@ -155,6 +155,8 @@ module AttributeBuffer =
                 perInstance singleValue interleaved true runtime
 
         let attributeFloat32FromInt8Scaled (perInstance : bool) (singleValue : bool) (interleaved : bool) (runtime : IRuntime) =
+            runtime |> requireVertexFormat Vulkan.VkFormat.R8Sscaled
+
             renderAttribute
                 AttributeShader.Effect<float32>
                 TextureFormat.R32f -32y [| -32.0f |]
@@ -167,6 +169,8 @@ module AttributeBuffer =
                 perInstance singleValue interleaved true runtime
 
         let attributeFloat32FromUInt8Scaled (perInstance : bool) (singleValue : bool) (interleaved : bool) (runtime : IRuntime) =
+            runtime |> requireVertexFormat Vulkan.VkFormat.R8Uscaled
+
             renderAttribute
                 AttributeShader.Effect<float32>
                 TextureFormat.R32f 123uy [| 123.0f |]
@@ -179,6 +183,8 @@ module AttributeBuffer =
                 perInstance singleValue interleaved true runtime
 
         let attributeFloat32FromInt16Scaled (perInstance : bool) (singleValue : bool) (interleaved : bool) (runtime : IRuntime) =
+            runtime |> requireVertexFormat Vulkan.VkFormat.R16Sscaled
+
             renderAttribute
                 AttributeShader.Effect<float32>
                 TextureFormat.R32f -1234s [| -1234.0f |]
@@ -191,18 +197,24 @@ module AttributeBuffer =
                 perInstance singleValue interleaved true runtime
 
         let attributeFloat32FromUInt16Scaled (perInstance : bool) (singleValue : bool) (interleaved : bool) (runtime : IRuntime) =
+            runtime |> requireVertexFormat Vulkan.VkFormat.R16Uscaled
+
             renderAttribute
                 AttributeShader.Effect<float32>
                 TextureFormat.R32f 1234us [| 1234.0f |]
                 perInstance singleValue interleaved false runtime
 
         let attributeDouble (perInstance : bool) (singleValue : bool) (interleaved : bool) (runtime : IRuntime) =
+            runtime |> requireVertexFormat Vulkan.VkFormat.R64Sfloat
+
             renderAttribute
                 (AttributeShader.EffectWithView<float, float32> <@ float32 @>)
                 TextureFormat.R32f 43.3 [| 43.3f |]
                 perInstance singleValue interleaved false runtime
 
         let attributeDoubleFromV4d (perInstance : bool) (singleValue : bool) (interleaved : bool) (runtime : IRuntime) =
+            runtime |> requireVertexFormat Vulkan.VkFormat.R64g64b64a64Sfloat
+
             renderAttribute
                 (AttributeShader.EffectWithView<V4d, V4f> <@ v4f @>)
                 TextureFormat.R32f (V4d(43.3, 0.0, 0.0, 0.0)) [| 43.3f |]
@@ -259,6 +271,7 @@ module AttributeBuffer =
 
         // Treat color as integer
         let attributeUInt16FromC3us (perInstance : bool) (singleValue : bool) (interleaved : bool) (runtime : IRuntime) =
+            runtime |> requireVertexFormat Vulkan.VkFormat.R16g16b16Uint
             runtime |> requireFeatures _.Shaders.StorageInputOutput16 "Device does not support 16-bit inputs and outputs"
             runtime |> requireExtensionGL [AMDGpuShaderInt16; NVGpuShader5]
 
@@ -293,6 +306,8 @@ module AttributeBuffer =
                 perInstance singleValue interleaved false runtime
 
         let attributeV2d (perInstance : bool) (singleValue : bool) (interleaved : bool) (runtime : IRuntime) =
+            runtime |> requireVertexFormat Vulkan.VkFormat.R64g64Sfloat
+
             renderAttribute
                 (AttributeShader.EffectWithView<V2d, V2f> <@ v2f @>)
                 TextureFormat.Rg32f
@@ -300,6 +315,8 @@ module AttributeBuffer =
                 perInstance singleValue interleaved false runtime
 
         let attributeV3d (perInstance : bool) (singleValue : bool) (interleaved : bool) (runtime : IRuntime) =
+            runtime |> requireVertexFormat Vulkan.VkFormat.R64g64b64Sfloat
+
             renderAttribute
                 (AttributeShader.EffectWithView<V3d, V3f> <@ v3f @>)
                 TextureFormat.Rgba32f
@@ -307,6 +324,8 @@ module AttributeBuffer =
                 perInstance singleValue interleaved false runtime
 
         let attributeV4d (perInstance : bool) (singleValue : bool) (interleaved : bool) (runtime : IRuntime) =
+            runtime |> requireVertexFormat Vulkan.VkFormat.R64g64b64a64Sfloat
+
             renderAttribute
                 (AttributeShader.EffectWithView<V4d, V4f> <@ v4f @>)
                 TextureFormat.Rgba32f
@@ -322,6 +341,8 @@ module AttributeBuffer =
 
         // Treat color as scaled float
         let attributeV3fFromC4bScaled (perInstance : bool) (singleValue : bool) (interleaved : bool) (runtime : IRuntime) =
+            runtime |> requireVertexFormat Vulkan.VkFormat.B8g8r8a8Uscaled
+
             renderAttribute
                 AttributeShader.Effect<V4f> TextureFormat.Rgba32f
                 C4b.BurlyWood (C4b.BurlyWood.ToV4f().ToArray())
@@ -329,6 +350,8 @@ module AttributeBuffer =
 
         // Treat color as normalized float
         let attributeV3fFromC3usNorm (perInstance : bool) (singleValue : bool) (interleaved : bool) (runtime : IRuntime) =
+            runtime |> requireVertexFormat Vulkan.VkFormat.R16g16b16Unorm
+
             renderAttribute
                 AttributeShader.Effect<V3f> TextureFormat.Rgba32f
                 C3us.BurlyWood (C3us.BurlyWood.ToC3fExact().ToArray())
@@ -336,6 +359,8 @@ module AttributeBuffer =
 
         // Treat color as scaled float
         let attributeV3fFromC3usScaled (perInstance : bool) (singleValue : bool) (interleaved : bool) (runtime : IRuntime) =
+            runtime |> requireVertexFormat Vulkan.VkFormat.R16g16b16a16Uscaled
+
             renderAttribute
                 AttributeShader.Effect<V4f> TextureFormat.Rgba32f
                 C4us.BurlyWood (C4us.BurlyWood.ToV4f().ToArray())
@@ -478,6 +503,8 @@ module AttributeBuffer =
                 perInstance singleValue interleaved false runtime
 
         let attributeM23d (perInstance : bool) (singleValue : bool) (interleaved : bool) (runtime : IRuntime) =
+            runtime |> requireVertexFormat Vulkan.VkFormat.R64g64b64Sfloat
+
             let value = M23d(Array.init 6 (id >> float))
             let view = <@ fun (m : M23d) -> V3f(m.[0, 1], m.[1, 0], m.[1, 2]) @>
 
@@ -488,6 +515,8 @@ module AttributeBuffer =
                 perInstance singleValue interleaved false runtime
 
         let attributeM34d (perInstance : bool) (singleValue : bool) (interleaved : bool) (runtime : IRuntime) =
+            runtime |> requireVertexFormat Vulkan.VkFormat.R64g64b64a64Sfloat
+
             let value = M34d(Array.init 12 (id >> float))
             let view = <@ fun (m : M34d) -> V3f(m.[0, 1], m.[1, 0], m.[2, 3]) @>
 
@@ -498,6 +527,8 @@ module AttributeBuffer =
                 perInstance singleValue interleaved false runtime
 
         let attributeM44d (perInstance : bool) (singleValue : bool) (interleaved : bool) (runtime : IRuntime) =
+            runtime |> requireVertexFormat Vulkan.VkFormat.R64g64b64a64Sfloat
+
             let value = M44d(Array.init 16 (id >> float))
             let view = <@ fun (m : M44d) -> V4f m.R0 @>
 
@@ -592,6 +623,9 @@ module AttributeBuffer =
                     "int8"
                     "uint8"
                     "uint8 from C4b"
+                    "C3b to C4us"
+                    "C3b to C4ui"
+                    "C3b to C4f"
                 ]
 
             for mode in Mode.All do
