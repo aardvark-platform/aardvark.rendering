@@ -96,6 +96,17 @@ module private DebugReportHelpers =
             VkDebugUtilsMessageSeverityFlagsEXT.InfoBit |||
             VkDebugUtilsMessageSeverityFlagsEXT.VerboseBit
 
+    /// Message id used by the validation layer for the output of Debug.Printf in shaders.
+    [<Literal>]
+    let DebugPrintfMessageId = "VVL-DEBUG-PRINTF"
+
+    type VkDebugUtilsMessengerCallbackDataEXT with
+        member this.MessageIdName =
+            if this.pMessageIdName <> NativePtr.zero then
+                this.pMessageIdName |> CStr.toString
+            else
+                ""
+
     type DebugReportAdapter internal(instance : Instance) =
 
         static let md5 = MD5.Create()
@@ -125,6 +136,8 @@ module private DebugReportHelpers =
                     Disposable.empty
             }
 
+        let debugPrintEnabled = instance.DebugConfig.DebugPrintEnabled
+
         let mutable verbosity = MessageSeverity.Information
         let mutable tracingEnabled = false
         let mutable refCount = 0
@@ -145,14 +158,14 @@ module private DebugReportHelpers =
 
         let callback (severity : VkDebugUtilsMessageSeverityFlagsEXT) (messageType : VkDebugUtilsMessageTypeFlagsEXT) (data : nativeptr<VkDebugUtilsMessengerCallbackDataEXT>) (userData : nativeint) =
             let severity = VkDebugUtilsMessageSeverityFlagsEXT.toMessageSeverity severity
-            if severity <= verbosity then
-                let data = NativePtr.read data
 
-                let messageIdName =
-                    if data.pMessageIdName <> NativePtr.zero then
-                        data.pMessageIdName |> CStr.toString
-                    else
-                        ""
+            // Shader debug output is reported as information but was requested explicitly, show it regardless of the verbosity.
+            let isDebugPrintf() =
+                debugPrintEnabled && data.[0].MessageIdName = DebugPrintfMessageId
+
+            if severity <= verbosity || isDebugPrintf() then
+                let data = NativePtr.read data
+                let messageIdName = data.MessageIdName
                 let indent n = String.replicate n " "
 
                 let objects =
@@ -443,7 +456,7 @@ module ``FSharp Style Debug Extensions`` =
             ]
 
             let (|DebugPrintf|_|) (msg : DebugMessage) =
-                if msg.layerPrefix = "VVL-DEBUG-PRINTF" then
+                if msg.layerPrefix = DebugPrintfMessageId then
                     debugPrintfRegex |> List.tryPick (fun rx ->
                         let m = rx.Match msg.message
                         if m.Success then
@@ -527,5 +540,8 @@ module ``FSharp Style Debug Extensions`` =
                 res
 
             | _ ->
+                if x.DebugConfig.DebugPrintEnabled then
+                    Report.Warn("[Vulkan] Shader debug output is enabled but will not be shown, since DebugConfig.DebugReport is None")
+
                 Disposable.empty
 

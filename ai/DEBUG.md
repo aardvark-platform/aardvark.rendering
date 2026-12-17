@@ -306,7 +306,8 @@ Vulkan validation layers support `Debug.Printfn()` for runtime shader debugging.
 **Requirements:**
 1. Vulkan backend (not OpenGL)
 2. `ValidationLayer = Some ValidationLayerConfig.DebugPrint`
-3. Use `FShade.Debug.Printfn()` in shader code
+3. `DebugReport` is not `None` (any verbosity works, the output is always shown)
+4. Use `FShade.Debug.Printfn()` in shader code
 
 **Complete working example** (from [src/Scratch (netcore)/21 - DebugPrint/Program.fs](../src/Scratch%20(netcore)/21%20-%20DebugPrint/Program.fs)):
 
@@ -478,9 +479,10 @@ let syncDebug = {
 **Checklist:**
 1. Vulkan backend? (OpenGL not supported)
 2. `ValidationLayer = Some ValidationLayerConfig.DebugPrint`?
-3. Using `Debug.Printfn()` not regular `printfn`?
-4. Checking validation layer output (not standard console)?
-5. Shader actually executed? (check with frame capture)
+3. `DebugReport` not `None`?
+4. Using `Debug.Printfn()` not regular `printfn`?
+5. Checking validation layer output (not standard console)?
+6. Shader actually executed? (check with frame capture)
 
 **Working reference:** [src/Scratch (netcore)/21 - DebugPrint/Program.fs](../src/Scratch%20(netcore)/21%20-%20DebugPrint/Program.fs)
 
@@ -569,7 +571,7 @@ Registered variables: `AARDVARK_OIT` and `AARDVARK_OIT_ABUFFER_DEBUG` (transpare
 | # | Issue | Fix |
 |---|-------|-----|
 | 1 | `PrintShaderCode` shows nothing | Shader loaded from cache; delete cache or use `VerifyShaderCacheIntegrity = true` |
-| 2 | `Debug.Printfn()` produces no output | Vulkan only; requires `ValidationLayer.ShaderBasedValidation = DebugPrint` |
+| 2 | `Debug.Printfn()` produces no output | Vulkan only; requires `ValidationLayer.ShaderBasedValidation = DebugPrint` and a `DebugReport` |
 | 3 | Severe performance regression | `DebugLevel.Full` adds 20-30% overhead; use `Normal` for development |
 | 4 | RenderDoc shows "Unnamed Buffer" | Set `DebugLabels = true` and assign `resource.Name` property |
 | 5 | Nsight can't step through shader source | Set `GenerateShaderDebugInfo = true` + `OptimizeShaders = false` (Vulkan) |
