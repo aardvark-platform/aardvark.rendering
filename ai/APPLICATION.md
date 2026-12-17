@@ -231,7 +231,7 @@ renderControl.Child <- ctrl
 | `ThreadedRenderControl` | Background rendering | Dedicated render thread |
 | `OpenGlSharingRenderControl` | D3D/GL interop | UI thread with WGL_NV_DX_interop |
 
-**OpenGlSharingRenderControl**: Best WPF integration, uses `WGL_NV_DX_interop` to share textures between Direct3D and OpenGL. Requires a driver with that extension; selected with `Config.useSharingControl`.
+**OpenGlSharingRenderControl**: Best WPF integration, uses `WGL_NV_DX_interop` to share textures between Direct3D and OpenGL. Requires a driver with that extension; selected with `new OpenGlApplication(controlKind = RenderControlKind.Sharing)`.
 
 ## WinForms Integration (Windows Only)
 

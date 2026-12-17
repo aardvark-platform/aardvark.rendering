@@ -21,6 +21,7 @@
 - [GL] Removed the `shaderCachePath` parameter of `OpenGlApplication`, set `Runtime.ShaderCachePath` instead.
 - [GL] Removed the `forceNvidia` parameter of `OpenGlApplication`. The NVIDIA GPU is forced by default, set the environment variable `AARDVARK_GL_NO_FORCE_NVIDIA` to `1` to prevent it.
 - [GLFW] Replaced the `hideCocoaMenuBar` parameter of applications with the environment variable `AARDVARK_GLFW_HIDE_COCOA_MENU_BAR`.
+- [Application.WPF.GL] Replaced `Config.useSharingControl` with the optional `controlKind` parameter of `OpenGlApplication`.
 
 ### 5.7.0-prerelease0001
 - [Vulkan] Reworked loading of Vulkan library

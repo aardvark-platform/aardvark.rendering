@@ -5,10 +5,15 @@ open Aardvark.Rendering.GL
 open Aardvark.Application
 open System.Runtime.InteropServices
 
-module Config =
-    let mutable useSharingControl = false
+/// How WPF render controls display the rendered image.
+type RenderControlKind =
+    /// Hosts a Windows Forms control. WPF content cannot be drawn on top of it.
+    | WindowsForms = 0
+    /// Draws into a WPF image shared with Direct3D. Requires WGL_NV_DX_interop.
+    | Sharing = 1
 
-type OpenGlApplication(debug : IDebugConfig) =
+type OpenGlApplication(debug : IDebugConfig,
+                       [<Optional; DefaultParameterValue(RenderControlKind.WindowsForms)>] controlKind : RenderControlKind) =
     do
         Driver.tryForceNvidia()
         OpenTK.Toolkit.Init(OpenTK.ToolkitOptions(Backend = OpenTK.PlatformBackend.PreferNative)) |> ignore
@@ -18,28 +23,26 @@ type OpenGlApplication(debug : IDebugConfig) =
 
     do runtime.Initialize(ctx)
 
-    new([<Optional; DefaultParameterValue(false)>] debug : bool) = new OpenGlApplication(DebugLevel.ofBool debug)
+    new([<Optional; DefaultParameterValue(false)>] debug : bool,
+        [<Optional; DefaultParameterValue(RenderControlKind.WindowsForms)>] controlKind : RenderControlKind) =
+        new OpenGlApplication(DebugLevel.ofBool debug, controlKind)
 
     member x.Context = ctx
     member x.Runtime = runtime
-    
+
     member x.Dispose() =
         runtime.Dispose()
 
-    member x.Initialize(ctrl : IRenderControl, samples : int) = 
-        
+    member x.Initialize(ctrl : IRenderControl, samples : int) =
         match ctrl with
-            | :? RenderControl as ctrl ->
-                if Config.useSharingControl then
-                    let impl = new OpenGlSharingRenderControl(runtime, samples)
-                    ctrl.Implementation <- impl
-                else 
-                    let impl = new OpenGlRenderControl(runtime, debug, samples) 
-                    ctrl.Implementation <- impl
+        | :? RenderControl as ctrl ->
+            match controlKind with
+            | RenderControlKind.Sharing ->
+                ctrl.Implementation <- new OpenGlSharingRenderControl(runtime, samples)
             | _ ->
-                failwithf "unknown control type: %A" ctrl
-                    
-        ()
+                ctrl.Implementation <- new OpenGlRenderControl(runtime, debug, samples)
+        | _ ->
+            failwithf "unknown control type: %A" ctrl
 
     interface IApplication with
         member x.Initialize(ctrl : IRenderControl, samples : int) = x.Initialize(ctrl, samples)

@@ -36,9 +36,7 @@ namespace _01___Hello_Wpf
         {
             Aardvark.Base.Aardvark.Init(); // initialize aardvark base modules
 
-            Config.useSharingControl = false;
-
-            var app = new Aardvark.Application.WPF.OpenGlApplication(true);
+            var app = new OpenGlApplication(true);
             InitializeComponent();
             app.Initialize(renderControl, 1);
 
