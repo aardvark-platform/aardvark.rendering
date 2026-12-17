@@ -33,14 +33,11 @@ open Aardvark.Application.Slim
 let app = new OpenGlApplication()
 
 // With debug and custom shader cache directory (null or empty disables the on-disk cache)
-let app = new OpenGlApplication(forceNvidia = false, debug = true)
+let app = new OpenGlApplication(debug = true)
 app.Runtime.ShaderCachePath <- "cache/"
 
-// Force NVIDIA GPU on Windows (Optimus systems)
-let app = new OpenGlApplication(forceNvidia = true, debug = false)
-
 // Hide Cocoa menu bar on macOS
-let app = new OpenGlApplication(forceNvidia = true, debug = DebugLevel.None, hideCocoaMenuBar = true)
+let app = new OpenGlApplication(debug = DebugLevel.None, hideCocoaMenuBar = true)
 
 // Create window
 let win = app.CreateGameWindow(1024, 768)
@@ -323,8 +320,9 @@ let perLayerUniforms = [
 ```fsharp
 // Detect platform
 if RuntimeInformation.IsOSPlatform OSPlatform.Windows then
-    // NVIDIA Optimus: force NVIDIA GPU
-    DynamicLinker.tryLoadLibrary "nvapi64.dll" |> ignore
+    // NVIDIA Optimus: the OpenGL applications use the NVIDIA GPU by default.
+    // Opt out with the environment variable AARDVARK_GL_NO_FORCE_NVIDIA=1, or before creating the application:
+    EnvVar.AARDVARK_GL_NO_FORCE_NVIDIA <- "1"
 
 // Virtual key conversion for accurate keyboard mapping
 let key = Aardvark.Application.KeyConverter.keyFromVirtualKey virtualKey
@@ -342,7 +340,7 @@ let config = {
 }
 
 // Hide Cocoa menu bar
-let app = new OpenGlApplication(forceNvidia = true, debug = DebugLevel.None, hideCocoaMenuBar = true)
+let app = new OpenGlApplication(debug = DebugLevel.None, hideCocoaMenuBar = true)
 
 // Mouse coordinates are already multiplied by the window's content scale; no manual scaling
 ```

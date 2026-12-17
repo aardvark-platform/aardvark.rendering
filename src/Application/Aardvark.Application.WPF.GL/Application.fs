@@ -3,13 +3,14 @@
 open Aardvark.Rendering
 open Aardvark.Rendering.GL
 open Aardvark.Application
+open System.Runtime.InteropServices
 
 module Config =
     let mutable useSharingControl = false
 
-type OpenGlApplication(forceNvidia : bool, debug : IDebugConfig) =
+type OpenGlApplication(debug : IDebugConfig) =
     do
-        if forceNvidia then Aardvark.Base.DynamicLinker.tryLoadLibrary "nvapi64.dll" |> ignore
+        Driver.tryForceNvidia()
         OpenTK.Toolkit.Init(OpenTK.ToolkitOptions(Backend = OpenTK.PlatformBackend.PreferNative)) |> ignore
 
     let runtime = new Runtime(debug)
@@ -17,10 +18,7 @@ type OpenGlApplication(forceNvidia : bool, debug : IDebugConfig) =
 
     do runtime.Initialize(ctx)
 
-    new() = new OpenGlApplication(true, false)
-    new(debug : IDebugConfig) = new OpenGlApplication(true, debug)
-    new(debug : bool) = new OpenGlApplication(true, debug)
-    new(forceNvidia : bool, debug : bool) = new OpenGlApplication(forceNvidia, DebugLevel.ofBool debug)
+    new([<Optional; DefaultParameterValue(false)>] debug : bool) = new OpenGlApplication(DebugLevel.ofBool debug)
 
     member x.Context = ctx
     member x.Runtime = runtime

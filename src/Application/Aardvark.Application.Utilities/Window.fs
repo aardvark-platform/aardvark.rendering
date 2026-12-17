@@ -394,7 +394,11 @@ module Utilities =
         | None -> 
             match cfg.backend with
             | Backend.GL -> 
-                new OpenGlApplication(cfg.deviceKind = DeviceKind.Dedicated, cfg.debug) :> IApplication
+                // Only force the NVIDIA GPU if a dedicated device is requested, unless set explicitly.
+                if cfg.deviceKind <> DeviceKind.Dedicated && not <| EnvVar.IsSet EnvVar.AARDVARK_GL_NO_FORCE_NVIDIA then
+                    EnvVar.AARDVARK_GL_NO_FORCE_NVIDIA <- "1"
+
+                new OpenGlApplication(cfg.debug) :> IApplication
             | Backend.Vulkan ->
                 let app = new VulkanApplication(cfg.debug, deviceChooser = deviceChooser cfg)
                 app :> IApplication

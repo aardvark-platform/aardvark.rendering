@@ -62,7 +62,7 @@ type OpenGlVRApplicationLayered(debug: IDebugConfig,
                                 [<Optional; DefaultParameterValue(null : Func<V2i, V2i>)>] adjustSize: Func<V2i, V2i>) =
     inherit VrRenderer(adjustSize)
 
-    let app = new Aardvark.Application.Slim.OpenGlApplication(true, debug)
+    let app = new Aardvark.Application.Slim.OpenGlApplication(debug)
     let runtime = app.Runtime
     let ctx = runtime.Context
 

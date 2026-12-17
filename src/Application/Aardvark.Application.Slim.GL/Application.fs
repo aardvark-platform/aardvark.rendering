@@ -567,19 +567,11 @@ type OpenGlApplication private (runtime : Runtime, hideCocoaMenuBar : bool) as t
 
     do runtime.Initialize(ctx)
 
-    new(forceNvidia : bool, debug : IDebugConfig,
-        [<Optional; DefaultParameterValue(false)>] hideCocoaMenuBar : bool) =
-        if forceNvidia && RuntimeInformation.IsOSPlatform OSPlatform.Windows then
-            DynamicLinker.tryLoadLibrary "nvapi64.dll" |> ignore
-
+    new(debug : IDebugConfig, [<Optional; DefaultParameterValue(false)>] hideCocoaMenuBar : bool) =
+        Driver.tryForceNvidia()
         new OpenGlApplication(new Runtime(debug), hideCocoaMenuBar)
 
-    new(forceNvidia : bool, debug : bool) = new OpenGlApplication(forceNvidia, DebugLevel.ofBool debug)
-
-    new(debug : IDebugConfig) = new OpenGlApplication(true, debug)
-    new(debug : bool) = new OpenGlApplication(true, DebugLevel.ofBool debug)
-
-    new() = new OpenGlApplication(true, DebugLevel.None)
+    new([<Optional; DefaultParameterValue(false)>] debug : bool) = new OpenGlApplication(DebugLevel.ofBool debug)
 
     member x.Context = ctx
     member x.Runtime = runtime

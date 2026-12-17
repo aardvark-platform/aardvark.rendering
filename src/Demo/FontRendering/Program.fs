@@ -594,7 +594,7 @@ let main argv =
     //ellipseTest()
 
 
-    use app = new OpenGlApplication(true, false)
+    use app = new OpenGlApplication(false)
     let win = app.CreateGameWindow(8)
     
 

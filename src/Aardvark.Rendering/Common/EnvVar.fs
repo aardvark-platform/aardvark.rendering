@@ -49,6 +49,7 @@ type private EnvVarCell(name : string) =
 [<AbstractClass; Sealed>]
 type EnvVar private () =
 
+    static let glNoForceNvidia = EnvVarCell "AARDVARK_GL_NO_FORCE_NVIDIA"
     static let glPixelBuffers = EnvVarCell "AARDVARK_GL_PIXEL_BUFFERS"
     static let vulkanInlineCommands = EnvVarCell "AARDVARK_VULKAN_INLINE_COMMANDS"
     static let vulkanLibrary = EnvVarCell "AARDVARK_VULKAN_LIBRARY"
@@ -97,6 +98,14 @@ type EnvVar private () =
         and set (value : string) = oitABufferDebug.Value <- value
 
     // Aardvark.Rendering.GL
+
+    /// Set to 1 to not force the NVIDIA GPU on Windows systems with NVIDIA Optimus. By default, OpenGL
+    /// applications load the NVIDIA driver library (nvapi64.dll) before creating a context, which makes
+    /// these systems use the dedicated GPU. Has no effect on other platforms. Read when an OpenGL
+    /// application is created.
+    static member AARDVARK_GL_NO_FORCE_NVIDIA
+        with get () = glNoForceNvidia.Value
+        and set (value : string) = glNoForceNvidia.Value <- value
 
     /// Selects the texture transfers that go through pixel buffer objects instead of host memory:
     /// "on" (also "1", "true", "yes") all, "pack" only downloads, "unpack" only uploads, "off" (also

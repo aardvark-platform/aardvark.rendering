@@ -19,6 +19,7 @@
 - [Vulkan] The environment variable `AARDVARK_VULKAN_INLINE_COMMANDS` also applies to raytracing tasks.
 - `IRuntime.ShaderCachePath` is a `string` instead of an option, null or empty disables the on-disk shader cache.
 - [GL] Removed the `shaderCachePath` parameter of `OpenGlApplication`, set `Runtime.ShaderCachePath` instead.
+- [GL] Removed the `forceNvidia` parameter of `OpenGlApplication`. The NVIDIA GPU is forced by default, set the environment variable `AARDVARK_GL_NO_FORCE_NVIDIA` to `1` to prevent it.
 
 ### 5.7.0-prerelease0001
 - [Vulkan] Reworked loading of Vulkan library

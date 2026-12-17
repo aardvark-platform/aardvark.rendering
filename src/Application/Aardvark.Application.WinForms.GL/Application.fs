@@ -1,15 +1,16 @@
 ﻿namespace Aardvark.Application.WinForms
 
 open System.Windows.Forms
+open System.Runtime.InteropServices
 
 open Aardvark.Base
 open Aardvark.Rendering
 open Aardvark.Rendering.GL
 open Aardvark.Application
 
-type OpenGlApplication(forceNvidia : bool, debug : IDebugConfig) =
+type OpenGlApplication(debug : IDebugConfig) =
     do
-        if forceNvidia then DynamicLinker.tryLoadLibrary "nvapi64.dll" |> ignore
+        Driver.tryForceNvidia()
         OpenTK.Toolkit.Init(OpenTK.ToolkitOptions(Backend = OpenTK.PlatformBackend.PreferNative)) |> ignore
         try
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException)
@@ -21,10 +22,7 @@ type OpenGlApplication(forceNvidia : bool, debug : IDebugConfig) =
 
     do runtime.Initialize(ctx)
 
-    new() = new OpenGlApplication(true, DebugLevel.None)
-    new(debug : IDebugConfig) = new OpenGlApplication(true, debug)
-    new(debug : bool) = new OpenGlApplication(true, debug)
-    new(forceNvidia : bool, debug : bool) = new OpenGlApplication(forceNvidia, DebugLevel.ofBool debug)
+    new([<Optional; DefaultParameterValue(false)>] debug : bool) = new OpenGlApplication(DebugLevel.ofBool debug)
 
     member x.Context = ctx
     member x.Runtime = runtime

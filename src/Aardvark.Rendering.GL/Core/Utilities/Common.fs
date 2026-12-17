@@ -1,6 +1,7 @@
 ﻿namespace Aardvark.Rendering.GL
 
 open System
+open System.Runtime.InteropServices
 open OpenTK.Graphics.OpenGL4
 open System.Text.RegularExpressions
 open Aardvark.Base
@@ -45,6 +46,12 @@ type Driver =
 
 [<CompilationRepresentation(CompilationRepresentationFlags.ModuleSuffix)>]
 module Driver =
+
+    /// Loads the NVIDIA driver library on Windows, so that systems with NVIDIA Optimus use the dedicated GPU.
+    /// Has to be called before the first context is created. Does nothing if EnvVar.AARDVARK_GL_NO_FORCE_NVIDIA is enabled.
+    let tryForceNvidia() =
+        if RuntimeInformation.IsOSPlatform OSPlatform.Windows && not <| EnvVar.IsEnabled EnvVar.AARDVARK_GL_NO_FORCE_NVIDIA then
+            DynamicLinker.tryLoadLibrary "nvapi64.dll" |> ignore
 
     let private versionRx = Regex @"^[ \t\r\n]*((?:[0-9]+\.)*[0-9]+)"
 
