@@ -1,3 +1,5 @@
+- Reduced first-time construction allocations for scene-graph cones while preserving their geometry and cached reuse. Unrepresentable positive tessellations now fail before allocating geometry buffers.
+
 ### 5.6.14
 - [GL] `LodRendererStats.converged` is now cleared with the input change itself; in 5.6.13 it could stay true for a few milliseconds after a camera change.
 
