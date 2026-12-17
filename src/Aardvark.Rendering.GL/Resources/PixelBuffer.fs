@@ -4,6 +4,7 @@ open Aardvark.Base
 open Aardvark.Rendering
 open OpenTK.Graphics.OpenGL4
 open Microsoft.FSharp.NativeInterop
+open System.Runtime.InteropServices
 open Aardvark.Rendering.GL
 
 #nowarn "9"
@@ -19,6 +20,22 @@ type internal PixelBuffer =
         | Native _ -> 0n
 
 module internal PixelBuffer =
+
+    let private enabledByDefault =
+        not <| RuntimeInformation.IsOSPlatform OSPlatform.OSX
+
+    /// Returns whether transfers with the given target use a pixel buffer object, see EnvVar.AARDVARK_GL_PIXEL_BUFFERS.
+    let private isEnabled (target : BufferTarget) =
+        match EnvVar.AARDVARK_GL_PIXEL_BUFFERS with
+        | value when EnvVar.IsSet value ->
+            match value.Trim().ToLowerInvariant() with
+            | "on" | "1" | "true" | "yes" -> true
+            | "off" | "0" | "false" | "no" -> false
+            | "pack" -> target = BufferTarget.PixelPackBuffer
+            | "unpack" -> target = BufferTarget.PixelUnpackBuffer
+            | _ -> enabledByDefault
+        | _ ->
+            enabledByDefault
 
     let private usingNative (target : BufferTarget) (flags : BufferStorageFlags) (sizeInBytes : nativeint) (f : PixelBuffer -> 'T) =
         let pbo = GL.GenBuffer()
@@ -46,7 +63,7 @@ module internal PixelBuffer =
             NativePtr.free ptr
 
     let using (target : BufferTarget) (flags : BufferStorageFlags) (sizeInBytes : nativeint) (f : PixelBuffer -> 'T) =
-        if RuntimeConfig.UsePixelBufferObjects then usingNative target flags sizeInBytes f
+        if isEnabled target then usingNative target flags sizeInBytes f
         else usingHost sizeInBytes f
 
     let pack (sizeInBytes : nativeint) (f : PixelBuffer -> 'T) =

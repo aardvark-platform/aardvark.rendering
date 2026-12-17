@@ -557,8 +557,9 @@ environment again on the next access. `EnvVar.IsEnabled` parses switch values (`
 The first read of a set variable logs `[Env] NAME=value`.
 
 Registered variables: `AARDVARK_OIT` and `AARDVARK_OIT_ABUFFER_DEBUG` (transparency, RENDER-CORE.md),
-`AARDVARK_VULKAN_INLINE_COMMANDS`, `AARDVARK_VULKAN_LIBRARY` and `AARDVARK_VULKAN_DEVICE` (BACKENDS.md),
-`AARDVARK_LEGACY_SG` (SG-SEMANTICS.md) and the `AARDVARK_HEAP_*` switches (HEAP.md).
+`AARDVARK_GL_PIXEL_BUFFERS`, `AARDVARK_VULKAN_INLINE_COMMANDS`, `AARDVARK_VULKAN_LIBRARY` and
+`AARDVARK_VULKAN_DEVICE` (BACKENDS.md), `AARDVARK_LEGACY_SG` (SG-SEMANTICS.md) and the
+`AARDVARK_HEAP_*` switches (HEAP.md).
 
 ---
 

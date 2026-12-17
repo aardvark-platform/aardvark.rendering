@@ -15,6 +15,7 @@
 - [GL] Shader compilation tells FShade which GLSL extensions the context supports, so no `#extension` directives are emitted for unsupported ones.
 - [Vulkan] Shader compilation tells FShade whether fragment shader interlock is supported.
 - [GPGPU] Fixed missing memory barriers in `RadixSort`, image scans and `JpegCompressor` that could lead to wrong results on GL.
+- [GL] Replaced `RuntimeConfig.UsePixelBufferObjects` with the environment variable `AARDVARK_GL_PIXEL_BUFFERS` (`on`, `pack`, `unpack` or `off`).
 
 ### 5.7.0-prerelease0001
 - [Vulkan] Reworked loading of Vulkan library

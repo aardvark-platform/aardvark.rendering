@@ -49,6 +49,7 @@ type private EnvVarCell(name : string) =
 [<AbstractClass; Sealed>]
 type EnvVar private () =
 
+    static let glPixelBuffers = EnvVarCell "AARDVARK_GL_PIXEL_BUFFERS"
     static let vulkanInlineCommands = EnvVarCell "AARDVARK_VULKAN_INLINE_COMMANDS"
     static let vulkanLibrary = EnvVarCell "AARDVARK_VULKAN_LIBRARY"
     static let oit = EnvVarCell "AARDVARK_OIT"
@@ -94,6 +95,16 @@ type EnvVar private () =
     static member AARDVARK_OIT_ABUFFER_DEBUG
         with get () = oitABufferDebug.Value
         and set (value : string) = oitABufferDebug.Value <- value
+
+    // Aardvark.Rendering.GL
+
+    /// Selects the texture transfers that go through pixel buffer objects instead of host memory:
+    /// "on" (also "1", "true", "yes") all, "pack" only downloads, "unpack" only uploads, "off" (also
+    /// "0", "false", "no") none. Other values keep the default, which is "off" on macOS and "on"
+    /// everywhere else. For working around driver bugs. Read on every transfer.
+    static member AARDVARK_GL_PIXEL_BUFFERS
+        with get () = glPixelBuffers.Value
+        and set (value : string) = glPixelBuffers.Value <- value
 
     // Aardvark.Rendering.Vulkan
 

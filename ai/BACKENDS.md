@@ -106,6 +106,10 @@ Storage images declared by graphics shaders are bound read-write when the pipeli
 
 GL binds buffers whole: an `IBufferRange` that does not cover its entire buffer is rejected for storage, vertex and index buffers (`checkRange` in `src/Aardvark.Rendering.GL/Management/ResourceManager.fs`) instead of silently binding the parent from offset zero. Vulkan binds sub-ranges at their offset.
 
+### Pixel Buffers
+
+Texture uploads and downloads go through pixel buffer objects, except on macOS. The environment variable `AARDVARK_GL_PIXEL_BUFFERS` overrides this to work around driver bugs: `on`, `pack` (downloads only), `unpack` (uploads only) or `off`; other values keep the default. Known Mesa bug ([#17310](https://gitlab.freedesktop.org/mesa/mesa/-/work_items/17310)): partial downloads of 3D textures to a pixel buffer ignore the z-offset and return the first slices; use `unpack` there.
+
 ### GLVM Integration
 
 GLVM is a **native C++ instruction-based command buffer** that optimizes GL state changes:
@@ -633,7 +637,6 @@ Two modules, `Aardvark.Rendering.GL.RuntimeConfig` and `Aardvark.Rendering.Vulka
 | `AllowConcurrentResourceAccess` (GL) | false | Thread-safe resource access |
 | `SyncUploadsAndFrames` (GL) | false | Sync texture uploads with frames |
 | `SuppressSparseBuffers` (GL) | false | Disable sparse buffer extensions |
-| `UsePixelBufferObjects` (GL) | true (false on macOS) | Upload textures through pixel buffer objects |
 | `PreferHostSideTextureCompression` (GL) | true | CPU-side texture compression |
 | `SuppressUpdateAfterBind` (Vulkan) | false | Disable update-after-bind descriptors |
 | `UnboundedArrayCapacity` (Vulkan) | 4096 | Capacity of an unbounded sampler or storage-buffer array, clamped to the device's per-stage limit; a longer array fails to bind. The clamped value is reported through `IRuntime.MaxUnbounded*ArrayElements` |

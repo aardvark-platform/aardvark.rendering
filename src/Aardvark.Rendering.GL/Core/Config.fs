@@ -82,12 +82,6 @@ module RuntimeConfig =
     let mutable SuppressSparseBuffers = false
 
     /// <summary>
-    /// Use pixel buffer objects for texture uploads and downloads.
-    /// </summary>
-    let mutable UsePixelBufferObjects =
-        not <| RuntimeInformation.IsOSPlatform(OSPlatform.OSX)
-
-    /// <summary>
     /// Determines whether the CPU implementation of block compression should be
     /// used over the implicit encoding provided by OpenGL.
     /// </summary>
