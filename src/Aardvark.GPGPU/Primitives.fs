@@ -1338,6 +1338,8 @@ type private ScanImage2d(runtime : IComputeRuntime, add : Expr<V4f -> V4f -> V4f
             for dim in 1 .. imageDim-1 do
                 let dimRange = { offset = 0; delta = 1; count = input.Size.[dim] }
                 yield! buildDim args imageDim dim output dimRange
+
+            yield ComputeCommand.Sync(output.Texture)
         ]
 
 

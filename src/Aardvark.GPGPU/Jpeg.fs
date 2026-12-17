@@ -1366,6 +1366,7 @@ and JpegCompressorInstance internal(parent : JpegCompressor, size : V2i, quality
             ComputeCommand.Bind(parent.AssembleShader)
             ComputeCommand.SetInput assembleInput
             ComputeCommand.Dispatch(int codewordBuffer.Count / 64)
+            ComputeCommand.Sync outputBuffer.Buffer
         ]
        
     let cmds =

@@ -14,6 +14,7 @@
 - [Vulkan] Framebuffer copies use image copies instead of blits when attachments match in size and format, so depth-stencil attachments copy where blitting them is unsupported (e.g. D32_SFLOAT_S8_UINT on RADV). Blits and resolves now fail with a clear error when the format does not support them.
 - [GL] Shader compilation tells FShade which GLSL extensions the context supports, so no `#extension` directives are emitted for unsupported ones.
 - [Vulkan] Shader compilation tells FShade whether fragment shader interlock is supported.
+- [GPGPU] Fixed missing memory barriers in `RadixSort`, image scans and `JpegCompressor` that could lead to wrong results on GL.
 
 ### 5.7.0-prerelease0001
 - [Vulkan] Reworked loading of Vulkan library

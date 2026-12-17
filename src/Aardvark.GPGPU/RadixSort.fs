@@ -463,6 +463,9 @@ type RadixSort(runtime : IRuntime) =
                 ComputeCommand.SetInput radixAddOffsetsAndShuffleInput
                 ComputeCommand.Dispatch RadixSortShaders.NUM_BLOCKS
 
+                // The next pass or the caller reads the output
+                ComputeCommand.Sync outputKeys.Buffer
+                ComputeCommand.Sync outputValues.Buffer
             ]
 
             Fun.Swap(&inputKeys, &outputKeys)
@@ -563,6 +566,8 @@ type RadixSort(runtime : IRuntime) =
                 ComputeCommand.SetInput radixAddOffsetsAndShuffleInput
                 ComputeCommand.Dispatch RadixSortShaders.NUM_BLOCKS
 
+                // The next pass or the caller reads the output
+                ComputeCommand.Sync outputKeys.Buffer
             ]
 
             Fun.Swap(&inputKeys, &outputKeys)
