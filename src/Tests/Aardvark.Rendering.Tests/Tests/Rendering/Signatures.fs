@@ -1,5 +1,6 @@
 ﻿namespace Aardvark.Rendering.Tests.Rendering
 
+open OpenTK.Graphics.OpenGL4
 open Aardvark.Base
 open Aardvark.Rendering
 open Aardvark.Rendering.Tests
@@ -124,6 +125,50 @@ module FramebufferSignature =
 
             finally
                 r1.Release(); r3.Release()
+
+        let tightlyPackedReadPixels (runtime : IRuntime) =
+            // Keep the caller's pixel-store state and the nested read on the same GL context.
+            use __ = runtime.ContextLock
+            let previous = GL.GetInteger GetPName.PackAlignment
+
+            let check format layout (convert : int -> 'T) =
+                let width = if format = TextureFormat.Rgba8 then 8 else 7
+                let size = V2i(width, 6)
+                let input = PixImage<'T>(layout, size)
+                input.Volume.SetByCoord(fun (p : V3l) -> convert (int (p.X + 8L * p.Y + 48L * p.Z) + 1)) |> ignore
+
+                use signature =
+                    runtime.CreateFramebufferSignature(Map.ofList [
+                        1, { Name = Semantic.Output1; Format = format }
+                    ], None)
+
+                use texture = runtime.CreateTexture2D(size, format)
+                texture.Upload(input)
+                use framebuffer = runtime.CreateFramebuffer(signature, [Semantic.Output1, texture.GetOutputView()])
+
+                for alignment in [4; 8; 2; 1] do
+                    GL.PixelStore(PixelStoreParameter.PackAlignment, alignment)
+                    for offset, extent in [V2i.Zero, size; V2i(2, 1), V2i(width - 4, 3)] do
+                        let context = $"format={format}, alignment={alignment}, offset={offset}, size={extent}"
+                        let output = runtime.ReadPixels(framebuffer, Semantic.Output1, offset, extent)
+                        Expect.equal (GL.GetInteger GetPName.PackAlignment) alignment $"{context}: pack alignment"
+                        Expect.equal (GL.GetInteger GetPName.ReadFramebufferBinding) 0 $"{context}: read framebuffer"
+                        Expect.equal output.Size extent $"{context}: size"
+                        Expect.equal output.PixFormat input.PixFormat $"{context}: pixel format"
+                        let pixels = output.AsPixImage<'T>().Volume
+                        for y in 0 .. extent.Y - 1 do
+                            for x in 0 .. extent.X - 1 do
+                                for c in 0 .. input.ChannelCount - 1 do
+                                    let expected = input.Volume.[x + offset.X, y + offset.Y, c]
+                                    Expect.equal pixels.[x, y, c] expected $"{context}: pixel ({x}, {y}), channel {c}"
+
+            try
+                check TextureFormat.R8 Col.Format.Gray byte
+                check TextureFormat.R16 Col.Format.Gray (fun v -> uint16 (1237 * v + 37))
+                check TextureFormat.Rgb8 Col.Format.RGB byte
+                check TextureFormat.Rgba8 Col.Format.RGBA byte
+            finally
+                GL.PixelStore(PixelStoreParameter.PackAlignment, previous)
 
         // Note: Can't do that with vulkan, render pass compability is very strict.
         // https://www.khronos.org/registry/vulkan/specs/1.2-extensions/html/vkspec.html#renderpass-compatibility
@@ -443,7 +488,9 @@ module FramebufferSignature =
             "Framebuffer with unsupported sample count", Cases.framebufferWithUnsupportedSampleCounts
             "Framebuffer with holes",                    Cases.framebufferWithHoles
 
-            if target <> TestTarget.Vulkan then
+            if target = TestTarget.GL then
+                "Tightly packed framebuffer readback", Cases.tightlyPackedReadPixels
+
                 "Render subset",       Cases.renderToSubset
                 "Render combined",     Cases.renderCombined
                 "Render multisampled", Cases.renderToMultisampled

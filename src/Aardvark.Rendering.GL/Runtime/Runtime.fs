@@ -598,32 +598,40 @@ type Runtime(debug : IDebugConfig) =
         let src = src :?> Framebuffer
         GL.BindFramebuffer(FramebufferTarget.ReadFramebuffer, src.Handle)
 
-        let format =
-            if src.Handle <> 0 then
-                let (KeyValue(slot, signature)) = src.Signature.Layout.ColorAttachments |> Seq.find (fun (KeyValue(id, att)) -> att.Name = sem)
-                GL.ReadBuffer(unbox (int ReadBufferMode.ColorAttachment0 + slot))
-                signature.Format
-            else
-                if sem <> DefaultSemantic.Colors then failwith "bad"
-                GL.ReadBuffer(ReadBufferMode.BackLeft)
-                TextureFormat.Rgba8
+        let res =
+            try
+                let format =
+                    if src.Handle <> 0 then
+                        let (KeyValue(slot, signature)) = src.Signature.Layout.ColorAttachments |> Seq.find (fun (KeyValue(id, att)) -> att.Name = sem)
+                        GL.ReadBuffer(unbox (int ReadBufferMode.ColorAttachment0 + slot))
+                        signature.Format
+                    else
+                        if sem <> DefaultSemantic.Colors then failwith "bad"
+                        GL.ReadBuffer(ReadBufferMode.BackLeft)
+                        TextureFormat.Rgba8
 
-        GL.BindBuffer(BufferTarget.PixelPackBuffer, 0)
-        GL.BindBuffer(BufferTarget.PixelUnpackBuffer, 0)
+                GL.BindBuffer(BufferTarget.PixelPackBuffer, 0)
+                GL.BindBuffer(BufferTarget.PixelUnpackBuffer, 0)
 
+                let pfmt, ptype = TextureFormat.toFormatAndType format
+                let cfmt = TextureFormat.toDownloadFormat format
+                let image = PixImage.Create(cfmt, int64 size.X, int64 size.Y)
 
-        let (pfmt, ptype) = TextureFormat.toFormatAndType format
-        let cfmt = TextureFormat.toDownloadFormat format
-        let res = PixImage.Create(cfmt, int64 size.X, int64 size.Y)
-        let gc = GCHandle.Alloc(res.Array, GCHandleType.Pinned)
-        try
+                // PixImage rows have no padding. Pack alignment is mutable on the current context.
+                let alignment = GL.GetInteger GetPName.PackAlignment
+                let gc = GCHandle.Alloc(image.Array, GCHandleType.Pinned)
+                try
+                    if alignment <> 1 then GL.PixelStore(PixelStoreParameter.PackAlignment, 1)
+                    GL.ReadPixels(offset.X, src.Size.Y - size.Y - offset.Y, size.X, size.Y, pfmt, ptype, gc.AddrOfPinnedObject())
+                finally
+                    gc.Free()
+                    if alignment <> 1 then GL.PixelStore(PixelStoreParameter.PackAlignment, alignment)
 
-            GL.ReadPixels(offset.X, src.Size.Y - size.Y - offset.Y, size.X, size.Y, pfmt, ptype, gc.AddrOfPinnedObject())
-            GL.BindFramebuffer(FramebufferTarget.ReadFramebuffer, 0)
+                image
+            finally
+                GL.BindFramebuffer(FramebufferTarget.ReadFramebuffer, 0)
 
-            res.TransformedPixImage(ImageTrafo.MirrorY)
-        finally
-            gc.Free()
+        res.TransformedPixImage(ImageTrafo.MirrorY)
 
     member x.Clear(fbo : IFramebuffer, values : ClearValues) =
         use __ = ctx.ResourceLock
