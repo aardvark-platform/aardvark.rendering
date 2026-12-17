@@ -363,6 +363,175 @@ module TextureCompression =
                     Expect.equal (CompressionMode.numberOfBlocks size mode) V3i.One "At least one block per axis"
                     Expect.equal (CompressionMode.sizeInBytes size mode) bytesPerBlock "At least one block"
 
+    module private NativeEndpointEncoding =
+
+        open System
+
+        let private variants = [CompressionMode.BC1, 3; CompressionMode.BC1, 4; CompressionMode.BC2, 4; CompressionMode.BC3, 4]
+        let private patterns = ["black"; "white"; "solid"; "red-green"; "blue-yellow"; "varied"]
+        let private tinySizes = [V2i(1, 1); V2i(1, 2); V2i(2, 1)]
+        let private blockSizes = [V2i(1, 3); V2i(3, 1); V2i(3, 2); V2i(2, 3); V2i(4, 1); V2i(1, 4); V2i(4, 4); V2i(7, 5); V2i(8, 8)]
+
+        let private encode mode channels pattern (size : V2i) layout alpha seed fill =
+            let dx, dy, dc =
+                match layout with
+                | "packed" -> int64 channels, int64 (size.X * channels), 1L
+                | "padded" -> int64 (channels + 3), int64 (size.X * (channels + 3) + 11), 1L
+                | _ -> -1L, -(int64 size.X + 3L), (int64 size.X + 3L) * int64 size.Y + 5L
+            let origin = 16L - min 0L ((int64 size.X - 1L) * dx) - min 0L ((int64 size.Y - 1L) * dy)
+            let last = origin + max 0L ((int64 size.X - 1L) * dx) + max 0L ((int64 size.Y - 1L) * dy) + int64 (channels - 1) * dc
+            let source = Array.create (int last + 17) 0xCDuy
+            let info = VolumeInfo(origin, V3l(size.X, size.Y, channels), V3l(dx, dy, dc))
+            let mutable state = uint32 seed
+            let next() =
+                state <- 1664525u * state + 1013904223u
+                byte (state >>> 24)
+            for y in 0 .. size.Y - 1 do
+                for x in 0 .. size.X - 1 do
+                    let color =
+                        match pattern with
+                        | "black" -> C3b(0uy)
+                        | "white" -> C3b(255uy)
+                        | "solid" -> C3b(128uy, 97uy, 33uy)
+                        | "red-green" -> if (x + y) % 2 = 0 then C3b(255uy, 0uy, 0uy) else C3b(0uy, 255uy, 0uy)
+                        | "blue-yellow" -> if (x + y) % 2 = 0 then C3b(0uy, 0uy, 255uy) else C3b(24uy, 231uy, 0uy)
+                        | _ -> C3b(next(), next(), next())
+                    for c in 0 .. channels - 1 do
+                        let value =
+                            if c < 3 then color.[c]
+                            elif alpha = "opaque" then 255uy
+                            elif alpha = "transparent" then 0uy
+                            else [|0uy; 126uy; 127uy; 128uy; 254uy; 255uy|].[(x + size.X * y) % 6]
+                        source.[int (origin + int64 x * dx + int64 y * dy + int64 c * dc)] <- value
+            let snapshot = Array.copy source
+            let count = int (CompressionMode.sizeInBytes size.XYI mode)
+            let output = Array.create (count + 32) 0xCDuy
+            Array.fill output 16 count fill
+            source |> NativePtr.pinArr (fun src -> output |> NativePtr.pinArr (fun dst -> BlockCompression.encode mode src.Address info (dst.Address + 16n)))
+            let context = $"mode={mode}, channels={channels}, pattern={pattern}, size={size}, layout={layout}, alpha={alpha}, seed={seed}, fill={fill}"
+            if source <> snapshot then failwith (context + ": source or source padding modified")
+            for i in 0 .. 15 do
+                if output.[i] <> 0xCDuy || output.[16 + count + i] <> 0xCDuy then failwith (context + $": destination guard={i} modified")
+            context, output
+
+        let private samples sizes mode channels pattern =
+            seq {
+                for size in sizes do
+                    for layout in ["packed"; "padded"; "planar mirrored"] do
+                        for alpha in (if channels = 3 then ["opaque"] else ["opaque"; "transparent"; "thresholds"]) do
+                            for seed in (if pattern = "varied" then [1; 917; 131071] else [0]) do
+                                for fill in [0uy; 0xA5uy] do
+                                    yield encode mode channels pattern size layout alpha seed fill
+            }
+
+        let private digest samples =
+            use hash = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256)
+            for _, output in samples do hash.AppendData(output : byte[])
+            hash.GetHashAndReset() |> Convert.ToHexString
+
+        // SHA-256 freezes complete legacy byte streams, including destination prefills
+        // and guards, without duplicating palette, selector or alpha implementation.
+        // Rows are BC1 RGB, BC1 RGBA, BC2 RGBA and BC3 RGBA; columns follow patterns.
+        let private tinyExpected = [|
+            [|
+                "C41893D3324DFD51DA10543013FD4E24245D92DE4FF66477551F75928F522418"
+                "FA8DCDBA6B0A8E0C6F047E979BE847BB0D4A361345DDE40C6B06848E7DC7B6CA"
+                "1E756A4B8B5AC21FF4600BE9E449237DA1C8A050E18A1A6D6C03A00A05A9C3C3"
+                "B334E942D5CCD56840D8BF69E1B5B32B354E8FC7C75A07AFBF9A25F072B1F520"
+                "A2A5A6CFAA82406D5797F2A35DC4E0401383D3DB893E6E3E4FA862F8E6C87A56"
+                "630AB7D2477E603A35D29D316297B070E3DE9FBFFD8D881CCA8DB681AF6CCA2E"
+            |]
+            [|
+                "95B2F91FCAB3758B082BDA01EBB19A2C8EBB95AD0A9ABC99A66F6576886B1619"
+                "A9EC783A9C277EBED832A5ACB304FB8519E4ECDCCDD1C0A58D194E1FB7F2504B"
+                "72F0CAAAA8DE5546CEBE9263B7E06119F0E99A66FA56D9FA66A84122FD1A73C4"
+                "E2C689519D17AB6A8E5C03ACB928566E6AC2B194168FE708344FE048E8525F9A"
+                "12BA57FED2E0AAA5F80A7E0F9070FFC3B650D52CEF6C0EEDFC8A10CE879C2FE2"
+                "84EA81704722DDE8F3633A4ABF4931174EE313B3973396D25F88ECC7D2FB78FC"
+            |]
+            [|
+                "2FCD3596F8379700E5DB44EB1FEA89DDF72757EA3DA3043665F67E249FC52175"
+                "6DB9670DCA851CFCCD9E7C1A42E0F5BF39420DCE0C734F00D2BFA3B5362284EC"
+                "3D57C73C923E88F843B53C5BF6AF35E9AA10FE5564FA84E0C6BB1607A882AAF3"
+                "8888CBF91E93E97B034C6354E5934C08E16D4B07F951BD749EE20FB90D3E4B3D"
+                "2CE3EBF16E0420BFDDDA00AECB35FB18023D4ACBC9ABB972F7B356734841C7E9"
+                "EE4B5B70592C1178CA67079BBF8E32C83A8721B8251E39077610C0829ABF223A"
+            |]
+            [|
+                "68DE1153D8E73A7B2C9F7811D608CB4D0F23961CFBD17EC9B52460F52AB7000D"
+                "EE82ADB8AF1828527B617F4B1A9E0D49BEE91D4AF29705536FCE92C6945B0D5D"
+                "7A2A140D33E5607DB981A8FFD4ED8C90B3C792AF5BDB4C47FBD3D7D517421214"
+                "D357276F3CBB125E577DCE28E984A4483251E836AF04C212E9FA8D853D2F3A88"
+                "BDC617C7E02198CEEEFF4CA12B73FAAC0E3B5E30894B658FEDBACD658C3A98DA"
+                "84894F6DCE7C0977EDD7D331A985C648AE19EFBF0A7617F0688D2F2D2897DD56"
+            |]
+        |]
+
+        let private blocksExpected = [|
+            [|
+                "29F4E586645212143CE2F834CBE765D03755364E589F4B50CFF01162D1846D80"
+                "655E7CB1CC86761BDD73D21815019B53FF6804471F4530A9477D687B2EB2ADA5"
+                "365DFB12F68BD7BF2B5D31068CC35CB94E9F649AE4EA349F936E5518106A8FD0"
+                "F3236B7C0E8275E4F0699EB655FED5F3FE0E69D1E1734DED925733785E7AF5CD"
+                "F6A6DC20D1779CD8527824D33A6D6D88A12461CA855A5540B5E599B91B42BF79"
+                "FE571BA920E8204CAAB5AE44210BCD50B26AA08505D8EAAF6084E3655F56FD4C"
+            |]
+            [|
+                "84A2F0AEADBD960DC802365B4D34BB6BCE3E2C9E015DC7E837555646BA6302FB"
+                "4649D43F39B3B5ACB48246E606D8EA600AFE2DD0F01B4935D6888A70DAE53B7E"
+                "11DEDF5B6AB8B787D3D26EF1FB17FBC5B246BF2BF61CE2F1E0C155CBC9257A73"
+                "ED0A93C9112181E3C9B67720E1768DD335B97F20D1603CF170414C786DBE12BB"
+                "540B1C6AAC04E0743B16E3CD00AD9BDD08A2CD20E54AC899BB41BDEB7BFE7270"
+                "91C320CADD2BF839DD7BE7273504288E9266480DB8081C35529DFF985FC0219C"
+            |]
+            [|
+                "C06832333BB1B63AE2DBD1AE62ADF31D3DEA1A1352110BBC595AC22C535383C2"
+                "3589AE6CA65E34EE765DC6C806D1B878B7127512FD2BD462462B0EF44434CE79"
+                "2195717C30B8D8AFAF0126F332979A26656522600D734764B96318F726CBCBD7"
+                "7450EEEC62FD9F3000C1A830547E0307926F4B03CDB68EDAB845B08AD78E5039"
+                "617EC05B69BFC2A0645EBE0DBB2D5AB508A038FA9C13DB3D1802797EF5D79444"
+                "3C178DD9717F4E4BD0062F8AC7AEB4A67EDE9B89AF9E958106CD01E9D21E9C8E"
+            |]
+            [|
+                "FF4B1FE56272C8FEA1CB7A10BA513278E41CD7622C716A79770F74543C32D950"
+                "65161BF8F0DB649230D24F6AFA2E2D5EF1AC5237ADFA722E7E28F7540A452844"
+                "C0100AB10BD9501E196A448E0E4A984F38FD129E79FA311B72A7C4CCA55BAEDC"
+                "40A2430D3A8CB8B765EFBA13C48870303678340BD6061F8BEAFE22249BA5ADAF"
+                "DA8205D73390288EFB4227073F393FA61C6B74CD046737118F1C999E99B23196"
+                "08B9AC9843D8CBF53AFEF37C51FB8540346B6EED87411F00D8D84AB608407124"
+            |]
+        |]
+
+        let private check family (sizes : V2i list) (expected : string[][]) =
+            for i in 0 .. variants.Length - 1 do
+                let mode, channels = variants.[i]
+                for j in 0 .. patterns.Length - 1 do
+                    let pattern = patterns.[j]
+                    let values = samples sizes mode channels pattern |> Seq.toArray
+                    let count = sizes.Length * 3 * (if channels = 3 then 1 else 3) * (if pattern = "varied" then 3 else 1) * 2
+                    let context = $"family={family}, mode={mode}, channels={channels}, pattern={pattern}, sizes={sizes}, layouts=packed/padded/planar mirrored, alpha=opaque/transparent/thresholds, seeds=0/1/917/131071, fills=0/A5"
+                    Expect.equal values.Length count (context + ": all fixture combinations encoded")
+                    Expect.equal (digest values) expected.[i].[j] (context + ": byte-identical complete encoded stream")
+
+        let tinyBytes() = check "tiny fast path" tinySizes tinyExpected
+        let blockBytes() = check "PCA blocks and images" blockSizes blocksExpected
+
+        let allocation() =
+            let flags = System.Reflection.BindingFlags.Static ||| System.Reflection.BindingFlags.Public ||| System.Reflection.BindingFlags.NonPublic
+            let typ = typeof<IRuntime>.Assembly.GetType("Aardvark.Rendering.BlockCompression+BC1", true)
+            let encode = typ.GetMethod("encode", flags).CreateDelegate(typeof<Action<V2i, nativeint, VolumeInfo, nativeint>>) :?> Action<V2i, nativeint, VolumeInfo, nativeint>
+            for size, budget in [V2i(1, 2), 448L; V2i(3, 2), 512L; V2i(4, 4), 720L] do
+                let source = Array.init (size.X * size.Y * 4) (fun i -> byte ((i * 73 + 19) % 256))
+                let info = VolumeInfo(0L, V3l(size.X, size.Y, 4), V3l(4, size.X * 4, 1))
+                let output = Array.zeroCreate<byte> 8
+                source |> NativePtr.pinArr (fun src -> output |> NativePtr.pinArr (fun dst ->
+                    for _ in 1 .. 256 do encode.Invoke(V2i.Zero, src.Address, info, dst.Address)
+                    let before = GC.GetAllocatedBytesForCurrentThread()
+                    for _ in 1 .. 256 do encode.Invoke(V2i.Zero, src.Address, info, dst.Address)
+                    let bytes = GC.GetAllocatedBytesForCurrentThread() - before
+                    Expect.isLessThanOrEqual bytes (256L * budget) $"size={size}: bounded block-path allocation without RGB endpoint array"
+                ))
+
     module private EndpointEncoding =
 
         let private modes = [CompressionMode.BC1; CompressionMode.BC2; CompressionMode.BC3]
@@ -612,6 +781,10 @@ module TextureCompression =
 
     let tests (target: TestTarget) =
         [
+            "Encoding.RGB endpoint tiny-block compatibility",  NativeEndpointEncoding.tinyBytes
+            "Encoding.RGB endpoint block compatibility",       NativeEndpointEncoding.blockBytes
+            "Encoding.RGB endpoint allocation",                NativeEndpointEncoding.allocation
+
             "Encoding.Chromatic endpoint variation",           EndpointEncoding.chromaticBlocks
             "Encoding.Partial and multiple chromatic blocks",  EndpointEncoding.partialAndMultipleBlocks
             "Encoding.Solid colors and grayscale",             EndpointEncoding.solidAndGrayscale
