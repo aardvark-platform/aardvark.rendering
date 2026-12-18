@@ -84,11 +84,11 @@ module TextureUpload =
             let one = if isImage route then V3i(1, 1, 0) else V3i.III
             match problem with
             | Reversed ->
-                [ yield one, V3i.Zero
-                  yield 2 * one, V3i.Zero
-                  for axis in axes do
-                      yield axis, V3i.Zero
-                      yield 2 * axis, V3i.Zero ]
+                [ for mask in one :: axes do
+                      yield mask, V3i.Zero
+                      yield 2 * mask, V3i.Zero
+                      // Without validation, 1 + Int32.MinValue - 2 wraps to Int32.MaxValue.
+                      yield 2 * mask, Int32.MinValue * mask ]
             | Outside ->
                 [ yield V3i.Zero, dimensions
                   yield -one, V3i.Zero
@@ -109,7 +109,7 @@ module TextureUpload =
         let private withTexture (runtime : IRuntime) route action =
             use texture =
                 if isImage route then runtime.CreateTexture2DArray(V2i(8, 6), TextureFormat.Rgba8, levels = 2, count = 2)
-                else runtime.CreateTexture3D(V3i(8, 6, 4), TextureFormat.Rgba8, levels = 2)
+                else runtime.CreateTexture3D(V3i(8, 6, 6), TextureFormat.Rgba8, levels = 2)
             let slots =
                 [| for level in [0; 1] do
                        for slice in (if isImage route then [0; 1] else [0]) do
@@ -161,6 +161,7 @@ module TextureUpload =
                             [ "omitted", None, None, V3i(2, 2, if isImage route then 1 else 2)
                               "omitted minimum", None, Some(dims - V3i.III), V3i.III
                               "omitted maximum", Some one, None, dims + V3i(2, 2, if isImage route then 0 else 2)
+                              "interior singleton", Some one, Some one, V3i(2, 2, if isImage route then 1 else 2)
                               "exact end", Some(dims - V3i.III), Some(dims - V3i.III), V3i(2, 2, if isImage route then 1 else 2)
                               "smaller source", Some one, Some(dims - V3i.III), V3i.III
                               "mixed scalar omissions", Some(V3i(0, 1, 0)), None, V3i(2, 2, if isImage route then 1 else 2) ]
