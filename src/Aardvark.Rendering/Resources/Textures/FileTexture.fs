@@ -60,3 +60,6 @@ type FileTexture =
 
     interface IEquatable<FileTexture> with
         member this.Equals(other) = this.Equals(other)
+
+    interface IEquatable<StreamTexture> with
+        member this.Equals(other) = this.Equals(other :> obj)

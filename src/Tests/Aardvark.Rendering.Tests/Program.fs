@@ -30,6 +30,7 @@ let tests (targets: TestTarget list) =
         testAllTargets "Textures" [
             Texture.AdaptiveTexture.tests
             Texture.AdaptiveAttachment.tests
+            Texture.FileTextureEquality.tests
             Texture.TextureUpload.tests
             Texture.TextureDownload.tests
             Texture.TextureCreate.tests
