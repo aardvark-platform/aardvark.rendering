@@ -1,6 +1,7 @@
 ﻿namespace Aardvark.Rendering.Tests.Texture
 
 open System
+open OpenTK.Graphics.OpenGL4
 open Aardvark.Base
 open Aardvark.Rendering
 open Aardvark.Rendering.Tests
@@ -86,6 +87,54 @@ module TextureClear =
                 fbo.Dispose()
                 signature.Dispose()
                 textures |> Map.iter (fun _ t -> runtime.DeleteTexture t)
+
+        let framebufferPartialClear (runtime : IRuntime) =
+            let formats =
+                Map.ofList [
+                    DefaultSemantic.Colors, TextureFormat.Rgba8
+                    DefaultSemantic.DepthStencil, TextureFormat.Depth24Stencil8
+                ]
+
+            let sentinel = C4b(17uy, 73uy, 149uy, 231uy)
+            let initial = clear { color sentinel; depth 0.25; stencil 37 }
+            let other = clear { color C4b.Black; depth 1.0; stencil 0 }
+
+            use __ = runtime.ContextLock
+            createAndTestFramebuffer runtime formats (fun fbo textures ->
+                createAndTestFramebuffer runtime formats (fun previous _ ->
+                    let old = GL.GetInteger(GetPName.DrawFramebufferBinding)
+                    let handle = int previous.Handle
+                    let depthStencil = textures.[DefaultSemantic.DepthStencil]
+
+                    let check name expectedDepth expectedStencil apply =
+                        runtime.Clear(fbo, initial)
+                        // Change the GL clear values so an extra mask bit cannot just rewrite the sentinel.
+                        runtime.Clear(previous, other)
+                        GL.BindFramebuffer(FramebufferTarget.DrawFramebuffer, handle)
+                        apply()
+                        Expect.equal (GL.GetInteger(GetPName.DrawFramebufferBinding)) handle $"{name}: draw framebuffer"
+
+                        let colors = textures.[DefaultSemantic.Colors].Download().AsPixImage<byte>().GetMatrix<C4b>()
+                        let depths = depthStencil.DownloadDepth()
+                        let stencils = depthStencil.DownloadStencil()
+                        for y in 0 .. fbo.Size.Y - 1 do
+                            for x in 0 .. fbo.Size.X - 1 do
+                                let context = $"{name} at ({x}, {y})"
+                                Expect.equal colors.[x, y] sentinel (context + ": color")
+                                Expect.floatClose Accuracy.medium (float depths.[x, y]) expectedDepth (context + ": depth")
+                                Expect.equal stencils.[x, y] expectedStencil (context + ": stencil")
+
+                    try
+                        check "depth" 0.75 37 (fun () -> runtime.ClearDepth(fbo, 0.75))
+                        check "stencil" 0.25 91 (fun () -> runtime.ClearStencil(fbo, 91))
+                        check "depth and stencil" 0.5 123 (fun () -> runtime.ClearDepthStencil(fbo, 0.5, 123))
+                        check "empty" 0.25 37 (fun () -> runtime.Clear(fbo, ClearValues.empty))
+                        let unmatched = clear { color (Sym.ofString "other") C4b.Red; depth 0.75 }
+                        check "unmatched color" 0.75 37 (fun () -> runtime.Clear(fbo, unmatched))
+                    finally
+                        GL.BindFramebuffer(FramebufferTarget.DrawFramebuffer, old)
+                )
+            )
 
         let private clearFramebufferMixed (clearFramebuffer : IRuntime -> IFramebuffer -> ClearValues -> unit) (runtime : IRuntime) =
             let c0 = Sym.ofString "c0"
@@ -244,6 +293,9 @@ module TextureClear =
             "Framebuffer",                              Cases.framebufferMixed
             "Framebuffer compiled",                     Cases.framebufferMixedCompileClear
             "Framebuffer render command",               Cases.framebufferMixedRenderCommand
+
+            if target = TestTarget.GL then
+                "Partial clears with one color attachment", Cases.framebufferPartialClear
 
             "Framebuffer depth",                        Cases.framebufferDepth
             "Framebuffer depth compiled",               Cases.framebufferDepthCompileClear

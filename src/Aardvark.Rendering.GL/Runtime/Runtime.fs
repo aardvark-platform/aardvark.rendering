@@ -671,7 +671,9 @@ type Runtime(debug : IDebugConfig) =
                     GL.ClearColor(c.Float.X, c.Float.Y, c.Float.Z, c.Float.W)
                     GL.Clear(ClearBufferMask.ColorBufferBit ||| combinedClearMask)
 
-            | None -> failwith "invalid target name"
+            | None ->
+                if combinedClearMask <> ClearBufferMask.None then
+                    GL.Clear(combinedClearMask)
         else
             // clear depth stencil if requested
             if combinedClearMask <> ClearBufferMask.None then
