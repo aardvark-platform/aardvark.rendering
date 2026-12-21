@@ -1,3 +1,5 @@
+- [Vulkan] Fixed `DeviceVolume` slices so XZ and YZ planes start at the requested lower Z bound and Z vectors follow the volume's Z stride at the selected X and Y.
+
 ### 5.6.14
 - [GL] `LodRendererStats.converged` is now cleared with the input change itself; in 5.6.13 it could stay true for a few milliseconds after a camera change.
 

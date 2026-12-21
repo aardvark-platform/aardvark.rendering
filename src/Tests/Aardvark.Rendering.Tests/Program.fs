@@ -25,6 +25,7 @@ let tests (targets: TestTarget list) =
             Buffer.IndirectBuffer.tests
             Buffer.BufferView.tests
             Buffer.BufferViewBoundaries.tests
+            Buffer.DeviceVolumeTests.tests
         ]
 
         testAllTargets "Textures" [

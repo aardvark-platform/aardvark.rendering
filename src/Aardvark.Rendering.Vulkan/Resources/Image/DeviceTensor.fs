@@ -212,14 +212,14 @@ type DeviceVolume<'a when 'a : unmanaged>(memory : DevicePtr, info : VolumeInfo)
         let maxX = match maxX with | Some v -> v | None -> (info.Size.X - 1L)
         let minZ = match minZ with | Some v -> v | None -> 0L
         let maxZ = match maxZ with | Some v -> v | None -> (info.Size.Z - 1L)
-        this.SubXZMatrix(y).SubMatrix(V2l(minX, maxZ), V2l(1L + maxX - minX, 1L + maxZ - minZ))
+        this.SubXZMatrix(y).SubMatrix(V2l(minX, minZ), V2l(1L + maxX - minX, 1L + maxZ - minZ))
 
     member this.GetSlice(x : int64, minY : Option<int64>, maxY : Option<int64>, minZ : Option<int64>, maxZ : Option<int64>) =
         let minY = match minY with | Some v -> v | None -> 0L
         let maxY = match maxY with | Some v -> v | None -> (info.Size.Y - 1L)
         let minZ = match minZ with | Some v -> v | None -> 0L
         let maxZ = match maxZ with | Some v -> v | None -> (info.Size.Z - 1L)
-        this.SubYZMatrix(x).SubMatrix(V2l(minY, maxZ), V2l(1L + maxY - minY, 1L + maxZ - minZ))
+        this.SubYZMatrix(x).SubMatrix(V2l(minY, minZ), V2l(1L + maxY - minY, 1L + maxZ - minZ))
 
     member this.GetSlice(minX : Option<int64>, maxX : Option<int64>, y : int64, z : int64) =
         let minX = match minX with | Some v -> v | None -> 0L
@@ -234,7 +234,7 @@ type DeviceVolume<'a when 'a : unmanaged>(memory : DevicePtr, info : VolumeInfo)
     member this.GetSlice(x : int64, y : int64, minZ : Option<int64>, maxZ : Option<int64>) =
         let minZ = match minZ with | Some v -> v | None -> 0L
         let maxZ = match maxZ with | Some v -> v | None -> (info.Size.Z - 1L)
-        this.SubXVector(x,y).SubVector(minZ, 1L + maxZ - minZ)
+        this.SubZVector(x,y).SubVector(minZ, 1L + maxZ - minZ)
 
     // int slices
     member this.GetSlice(minX : Option<int>, maxX : Option<int>, minY : Option<int>, maxY : Option<int>, minZ : Option<int>, maxZ : Option<int>) =
@@ -258,14 +258,14 @@ type DeviceVolume<'a when 'a : unmanaged>(memory : DevicePtr, info : VolumeInfo)
         let maxX = match maxX with | Some v -> int64 v | None -> (info.Size.X - 1L)
         let minZ = match minZ with | Some v -> int64 v | None -> 0L
         let maxZ = match maxZ with | Some v -> int64 v | None -> (info.Size.Z - 1L)
-        this.SubXZMatrix(int64 y).SubMatrix(V2l(minX, maxZ), V2l(1L + maxX - minX, 1L + maxZ - minZ))
+        this.SubXZMatrix(int64 y).SubMatrix(V2l(minX, minZ), V2l(1L + maxX - minX, 1L + maxZ - minZ))
 
     member this.GetSlice(x : int, minY : Option<int>, maxY : Option<int>, minZ : Option<int>, maxZ : Option<int>) =
         let minY = match minY with | Some v -> int64 v | None -> 0L
         let maxY = match maxY with | Some v -> int64 v | None -> (info.Size.Y - 1L)
         let minZ = match minZ with | Some v -> int64 v | None -> 0L
         let maxZ = match maxZ with | Some v -> int64 v | None -> (info.Size.Z - 1L)
-        this.SubYZMatrix(int64 x).SubMatrix(V2l(minY, maxZ), V2l(1L + maxY - minY, 1L + maxZ - minZ))
+        this.SubYZMatrix(int64 x).SubMatrix(V2l(minY, minZ), V2l(1L + maxY - minY, 1L + maxZ - minZ))
 
     member this.GetSlice(minX : Option<int>, maxX : Option<int>, y : int, z : int) =
         let minX = match minX with | Some v -> int64 v | None -> 0L
@@ -280,7 +280,7 @@ type DeviceVolume<'a when 'a : unmanaged>(memory : DevicePtr, info : VolumeInfo)
     member this.GetSlice(x : int, y : int, minZ : Option<int>, maxZ : Option<int>) =
         let minZ = match minZ with | Some v -> int64 v | None -> 0L
         let maxZ = match maxZ with | Some v -> int64 v | None -> (info.Size.Z - 1L)
-        this.SubXVector(int64 x, int64 y).SubVector(minZ, 1L + maxZ - minZ)
+        this.SubZVector(int64 x, int64 y).SubVector(minZ, 1L + maxZ - minZ)
 
 
     member x.CopyTo(dst : NativeVolume<'a>) =
