@@ -45,6 +45,7 @@ let tests (targets: TestTarget list) =
             Rendering.ColorMasks.tests
             Rendering.Culling.tests
             Rendering.RenderTasks.tests
+            Rendering.ColorAttachmentSlots.tests
             Rendering.FramebufferSignature.tests
             Rendering.IntegerAttachments.tests
             Rendering.Samplers.tests
