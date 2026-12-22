@@ -243,9 +243,9 @@ module IFramebufferSignatureExtensions =
         /// Returns the number of color attachment slots used by the signature
         /// (i.e. the maximum slot + 1 or 0 if there are no color attachments).
         member x.ColorAttachmentSlots =
-            match x.ColorAttachments |> Map.toArray |> Array.tryLast with
-            | Some (slot, _) -> slot + 1
-            | _ -> 0
+            let colors = x.ColorAttachments
+            if colors.IsEmpty then 0
+            else fst (Map.maxKeyValue colors) + 1
 
     [<AbstractClass; Sealed; Extension>]
     type IFramebufferSignatureExtensions private() =
