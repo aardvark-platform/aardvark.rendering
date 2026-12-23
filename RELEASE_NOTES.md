@@ -1,3 +1,5 @@
+- [Vulkan] Fixed downloads from 2D textures and cube faces into taller destinations returning the wrong rows or rejecting valid regions at the bottom edge.
+
 ### 5.6.14
 - [GL] `LodRendererStats.converged` is now cleared with the input change itself; in 5.6.13 it could stay true for a few milliseconds after a camera change.
 

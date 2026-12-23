@@ -335,6 +335,47 @@ module TextureDownload =
             finally
                 runtime.DeleteTexture(t)
 
+        let paddedSubwindows (target : TestTarget) (atBottom : bool) (runtime : IRuntime) =
+            let size = V2i(4, 3)
+            let sentinel = C4b(137uy, 157uy, 211uy, 223uy)
+            let targetSizes =
+                [
+                    size
+                    // GL requires equal tensor sizes. Vulkan also accepts a larger destination view.
+                    if target = TestTarget.Vulkan then size + V2i(2, 3)
+                ]
+
+            let check (texture : IBackendTexture) slice =
+                for level in [0; 1] do
+                    let extent = texture.GetSize(level).XY
+                    let offset = V2i(2, if atBottom then extent.Y - size.Y else 1)
+                    let source = PixImage<byte>(Col.Format.RGBA, extent)
+                    let pixels = source.GetMatrix<C4b>()
+                    pixels.SetByCoord(fun (p : V2l) -> C4b(byte p.X, byte p.Y, byte slice, byte (240 + level))) |> ignore
+                    runtime.Upload(texture, source, level, slice)
+
+                    for targetSize in targetSizes do
+                        let context = $"{texture.Dimension}, level={level}, slice={slice}, offset={offset}, size={size}, target={targetSize}"
+                        let storage = PixImage.solid (targetSize + V2i(2)) sentinel
+                        let view = storage.SubImage(V2i.One, targetSize)
+                        try runtime.Download(texture, view, level, slice, offset, size)
+                        with error -> failtestf "%s: %O" context error
+
+                        let result = storage.GetMatrix<C4b>()
+                        for y in 0 .. storage.Size.Y - 1 do
+                            for x in 0 .. storage.Size.X - 1 do
+                                let p = V2i(x, y) - V2i.One
+                                let expected =
+                                    if Vec.allGreaterOrEqual p 0 && Vec.allSmaller p size then pixels.[offset + p]
+                                    else sentinel
+                                Expect.equal result.[x, y] expected $"{context}, storage pixel=({x}, {y})"
+
+            use texture = runtime.CreateTexture2D(V2i(22, 18), TextureFormat.Rgba8, levels = 2)
+            check texture 0
+            use cube = runtime.CreateTextureCube(16, TextureFormat.Rgba8, levels = 2)
+            for side in [CubeSide.PositiveY; CubeSide.NegativeZ] do
+                check cube (int side)
+
         let textureCubeSubwindow (runtime : IRuntime) =
             let levels = 3
             let size = V2i(128)
@@ -524,6 +565,9 @@ module TextureDownload =
             "2D mulitsampled",        Cases.texture2DMultisampled
             "2D level subwindow",     Cases.texture2DSubwindow
             "2D array mipmapped",     Cases.texture2DArrayMipmapped
+
+            "Interior subwindows in padded images",    Cases.paddedSubwindows target false
+            "Bottom-edge subwindows in padded images", Cases.paddedSubwindows target true
 
             "2D compressed BC1",            Cases.texture2DCompressedBC1
             "2D compressed BC1 subwindow",  Cases.texture2DCompressedBC1Subwindow

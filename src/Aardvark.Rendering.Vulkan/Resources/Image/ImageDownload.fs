@@ -174,7 +174,7 @@ module ImageDownloadExtensions =
             let dst, offset =
                 if src.Image.IsCubeOr2D then
                     dst.SubTensor4(V4l.Zero, V4l(V3l size, dst.SW)).MirrorY(),
-                    V3i(offset.X, src.Size.Y - offset.Y - int dst.SY, offset.Z) // flip y-offset
+                    V3i(offset.X, src.Size.Y - offset.Y - size.Y, offset.Z) // flip y-offset
                 else
                     dst, offset
 
