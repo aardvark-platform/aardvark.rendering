@@ -7,21 +7,20 @@ type AdaptiveRenderTask(input : aval<IRenderTask>) =
     let mutable inner : Option<IRenderTask> = None
 
     let updateInner (token : AdaptiveToken) (renderToken : RenderToken) =
-        let ni = input.GetValue(token, renderToken)
-
-        match inner with
-            | Some oi when oi = ni -> ()
-            | _ ->
-                match inner with
-                    | Some oi -> oi.Dispose()
-                    | _ -> ()
-
+        let next = input.GetValue(token, renderToken)
+        let retired =
+            match inner with
+            | Some current when current = next -> None
+            | previous ->
                 match token.Caller with
-                | Some caller -> ni.Outputs.Add caller |> ignore
+                | Some caller -> next.Outputs.Add caller |> ignore
                 | None -> ()
+                previous
 
-        inner <- Some ni
-        ni
+        // Keep ownership of the replacement even if retiring the old task fails.
+        inner <- Some next
+        retired |> Option.iter (fun task -> task.Dispose())
+        next
 
     override x.Use(f : unit -> 'a) =
         lock x (fun () ->

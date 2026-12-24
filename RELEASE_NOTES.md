@@ -1,3 +1,5 @@
+- `RenderTask.bind` and `RenderTask.ofAVal` now keep the selected replacement when disposing the previous task throws. Later updates and runs can recover without retrying the failed cleanup, and the replacement is still disposed when switched out or released.
+
 ### 5.6.14
 - [GL] `LodRendererStats.converged` is now cleared with the input change itself; in 5.6.13 it could stay true for a few milliseconds after a camera change.
 
