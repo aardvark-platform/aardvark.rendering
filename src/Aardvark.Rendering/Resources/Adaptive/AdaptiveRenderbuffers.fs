@@ -30,7 +30,10 @@ module private AdaptiveRenderbufferTypes =
 
         let create size format samples =
             let rb = runtime.CreateRenderbuffer(size, format, samples)
-            rb.Name <- name
+            try rb.Name <- name
+            with _ ->
+                try runtime.DeleteRenderbuffer rb with _ -> ()
+                reraise()
             handle <- Some rb
             rb
 
