@@ -107,6 +107,66 @@ module TextureCreate =
             createArray TextureDimension.TextureCube 1 1 4 ()
             createArray TextureDimension.TextureCube 3 1 4 ()
 
+        let private expectInvalid context message action =
+            try
+                action()
+                failtestf "%s: expected ArgumentException" context
+            with :? ArgumentException as error ->
+                Expect.equal (error.GetType()) typeof<ArgumentException> context
+                Expect.stringContains error.Message message context
+
+        let extremeMipCounts _ =
+            // Never forward extreme counts to a backend, even if validation regresses.
+            let dimension = TextureDimension.Texture2D
+            for array in [false; true] do
+                let validate levels samples () =
+                    if array then ResourceValidation.Textures.validateCreationParamsArray dimension V3i.III levels samples 16
+                    else ResourceValidation.Textures.validateCreationParams dimension V3i.III levels samples
+
+                let check levels samples message =
+                    let context = $"array={array}, levels={levels}, samples={samples}"
+                    expectInvalid context ("[Texture2D] " + message) (validate levels samples)
+
+                check Int32.MinValue 1 "levels must be greater than 0"
+                check Int32.MaxValue 0 "samples must be greater than 0"
+                check Int32.MaxValue 4 "multisampled textures cannot have mip maps"
+                check Int32.MaxValue 1 "levels must not exceed 1 "
+
+        let mipLevelLimits (runtime : IRuntime) =
+            let sizes = [
+                TextureDimension.Texture1D,   V3i(1, 1, 1), 1
+                TextureDimension.Texture1D,   V3i(7, 1, 1), 3
+                TextureDimension.Texture2D,   V3i(1, 1, 1), 1
+                TextureDimension.Texture2D,   V3i(1, 8, 1), 4
+                TextureDimension.Texture2D,   V3i(9, 2, 1), 4
+                TextureDimension.Texture2D,   V3i(3, 5, 1), 3
+                TextureDimension.Texture3D,   V3i(3, 5, 9), 4
+                TextureDimension.Texture3D,   V3i(2, 8, 3), 4
+                TextureDimension.TextureCube, V3i(1, 1, 1), 1
+                TextureDimension.TextureCube, V3i(7, 7, 1), 3
+            ]
+
+            for dimension, size, limit in sizes do
+                let counts = if dimension = TextureDimension.Texture3D then [None] else [None; Some 16]
+                for count in counts do
+                    let create levels =
+                        match count with
+                        | None -> runtime.CreateTexture(size, dimension, TextureFormat.Rgba8, levels, 1)
+                        | Some n -> runtime.CreateTextureArray(size, dimension, TextureFormat.Rgba8, levels, 1, n)
+
+                    let context levels = $"{dimension}, size={size}, count={defaultArg count 1}, levels={levels}, limit={limit}"
+                    for levels in 1 .. limit do
+                        use texture = create levels
+                        Expect.equal texture.MipMapLevels levels (context levels)
+                        Expect.equal texture.Count (defaultArg count 1) (context levels)
+                        if levels = limit then
+                            Expect.equal (texture.GetSize(levels - 1)) V3i.III (context levels)
+
+                    let excessive = limit + 1
+                    expectInvalid (context excessive) $"[{dimension}] levels must not exceed {limit} " (fun () ->
+                        use texture = create excessive
+                        ())
+
         let unsupportedMultisamples (runtime : IRuntime) =
             let t = runtime.CreateTexture2D(V2i(245), TextureFormat.Rgba8, samples = 64)
 
@@ -203,12 +263,17 @@ module TextureCreate =
 
     let tests (target: TestTarget) =
         [
-            "Non-positive arguments",        Cases.nonPositiveArguments
-            "Invalid usage",                 Cases.invalidUsage
-            "Valid usage",                   Cases.validUsage
-            "Unsupported multisample count", Cases.unsupportedMultisamples
+            if target = TestTarget.Cpu then
+                "Extreme mip counts and error precedence", Cases.extremeMipCounts
+
+            if target.IsGpu then
+                "Non-positive arguments",        Cases.nonPositiveArguments
+                "Invalid usage",                 Cases.invalidUsage
+                "Valid usage",                   Cases.validUsage
+                "Mip level limits",              Cases.mipLevelLimits
+                "Unsupported multisample count", Cases.unsupportedMultisamples
 
             if target = TestTarget.GL then
                 "Memory usage",              Cases.memoryUsage
         ]
-        |> prepareCasesGpu "Create" target
+        |> prepareCases "Create" target

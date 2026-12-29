@@ -109,7 +109,7 @@ and ITextureRuntime =
     ///<param name="size">The size of the texture.</param>
     ///<param name="dimension">The dimension of the texture.</param>
     ///<param name="format">The desired texture format.</param>
-    ///<param name="levels">The number of mip levels.</param>
+    ///<param name="levels">The number of mip levels, from 1 to Fun.MipmapLevels(size). Multisampled textures require 1.</param>
     ///<param name="samples">The number of samples.</param>
     ///<exception cref="ArgumentException">if the combination of parameters is invalid.</exception>
     abstract member CreateTexture : size : V3i * dimension : TextureDimension * format : TextureFormat * levels : int * samples : int -> IBackendTexture
@@ -118,7 +118,7 @@ and ITextureRuntime =
     ///<param name="size">The size of the texture.</param>
     ///<param name="dimension">The dimension of the texture.</param>
     ///<param name="format">The desired texture format.</param>
-    ///<param name="levels">The number of mip levels.</param>
+    ///<param name="levels">The number of mip levels, from 1 to Fun.MipmapLevels(size) regardless of the slice count. Multisampled textures require 1.</param>
     ///<param name="samples">The number of samples.</param>
     ///<param name="count">The number of texture slices.</param>
     ///<exception cref="ArgumentException">if the combination of parameters is invalid.</exception>

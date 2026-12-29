@@ -242,6 +242,10 @@ module ResourceValidation =
                 if dimension <> TextureDimension.Texture2D then fail "only 2D textures can be multisampled"
                 if not <| validSampleCounts.Contains samples then
                     Utils.failf dimension "samples must be one of %A but got %d" validSampleCounts samples
+            elif levels > 1 then
+                let maxLevels = Fun.MipmapLevels size
+                if levels > maxLevels then
+                    failf "levels must not exceed %d for size %A (got %d)" maxLevels size levels
 
         /// Raises an ArgumentException if the combination of parameters is invalid.
         let validateCreationParamsArray (dimension : TextureDimension) (size : V3i) (levels : int) (samples : int) (count : int) =

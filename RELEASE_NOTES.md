@@ -1,3 +1,5 @@
+- Creating a texture or texture array now throws `ArgumentException` if the requested mip levels exceed the full chain for its size. Array layers and cube faces do not increase the limit.
+
 ### 5.6.14
 - [GL] `LodRendererStats.converged` is now cleared with the input change itself; in 5.6.13 it could stay true for a few milliseconds after a camera change.
 
