@@ -59,20 +59,6 @@ module Quantization =
             99; 99; 99; 99; 99; 99; 99; 99
         |]
 
-    let private getQLuminance (q : float) =
-        let q = q |> max 1.0 |> min 100.0
-        let s = if q < 50.0 then 5000.0 / q else 200.0 - 2.0 * q
-        qBaseLuminance |> Array.map (fun v ->
-            floor ((s * float v + 50.0) / 100.0) |> int  |> max 1
-        )  
-
-    let private getQChroma (q : float) =
-        let q = q |> max 1.0 |> min 100.0
-        let s = if q < 50.0 then 5000.0 / q else 200.0 - 2.0 * q
-        qBaseChroma |> Array.map (fun v ->
-            floor ((s * float v + 50.0) / 100.0) |> int  |> max 1
-        )  
-        
     let create (l : int[]) (c : int[]) =
         {
             luminance = l
@@ -88,9 +74,16 @@ module Quantization =
                 )
         }
          
+    /// Clamps quality to 1–100 and generates JPEG quantization tables with coefficients from 1 to 255.
     let ofQuality (quality : float) =
-        let v = getQLuminance quality
-        create (getQLuminance quality) (getQChroma quality)
+        let q = quality |> max 1.0 |> min 100.0
+        let factor = if q < 50.0 then 5000.0 / q else 200.0 - 2.0 * q
+        let scale (values : int[]) =
+            values |> Array.map (fun v ->
+                floor ((factor * float v + 50.0) / 100.0) |> int |> clamp 1 255
+            )
+
+        create (scale qBaseLuminance) (scale qBaseChroma)
  
     let upsample (q : int[]) =
         Array.init 64 (fun i ->
