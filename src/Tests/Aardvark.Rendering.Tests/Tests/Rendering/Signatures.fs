@@ -305,6 +305,51 @@ module FramebufferSignature =
             finally
                 result.Release()
 
+        let readAttachmentViews (runtime : IRuntime) =
+            let format = TextureFormat.Rgba8
+            use signature = runtime.CreateFramebufferSignature [Semantic.Output0, format; Semantic.Output1, format]
+            use layers = runtime.CreateTexture2DArray(V2i(32), format, levels = 3, count = 3)
+            use cube = runtime.CreateTextureCube(32, format, levels = 3)
+
+            let upload tag (texture : IBackendTexture) =
+                Array2D.init texture.MipMapLevels texture.Slices (fun level slice ->
+                    let image = PixImage<byte>(Col.Format.RGBA, texture.GetSize(level).XY)
+                    let pixels = image.GetMatrix<C4b>()
+                    pixels.SetByCoord(fun (p : V2l) -> C4b(byte p.X, byte p.Y, byte slice, byte (tag + level))) |> ignore
+                    texture.Upload(image, level, slice)
+                    pixels
+                )
+
+            let layerPixels = upload 100 layers
+            let facePixels = upload 200 cube
+
+            for level in 0 .. 2 do
+                for face in 0 .. 5 do
+                    let layer = face % 3
+                    use framebuffer =
+                        runtime.CreateFramebuffer(signature, [
+                            Semantic.Output0, layers.GetOutputView(level = level, slice = layer)
+                            Semantic.Output1, cube.GetOutputView(level = level, slice = face)
+                        ])
+
+                    let attachments = [
+                        Semantic.Output0, layerPixels.[level, layer]
+                        Semantic.Output1, facePixels.[level, face]
+                    ]
+                    let view = $"level={level}, layer={layer}, face={face}"
+                    Expect.equal framebuffer.Size (V2i(32 >>> level)) view
+                    for semantic, expected in attachments do
+                        for offset, size in [V2i.Zero, framebuffer.Size; V2i(2, 1), V2i(4, 3)] do
+                            let context = $"{semantic}, {view}, offset={offset}, size={size}"
+                            let image = runtime.ReadPixels(framebuffer, semantic, offset, size)
+                            Expect.equal image.Size size context
+                            Expect.equal image.PixFormat PixFormat.ByteRGBA context
+                            let actual = image.AsPixImage<byte>().GetMatrix<C4b>()
+                            for y in 0 .. size.Y - 1 do
+                                for x in 0 .. size.X - 1 do
+                                    let pixel = expected.[offset.X + x, offset.Y + y]
+                                    Expect.equal actual.[x, y] pixel $"{context}, pixel=({x},{y})"
+
         let renderTo (dimension: TextureDimension) (dynamic: bool) (layered: bool) (count: int) (levels: int) (samples: int) (runtime: IRuntime) =
             if layered then
                 runtime |> requireFeatures _.Shaders.GeometryShader "Device does not support geometry shaders"
@@ -442,6 +487,7 @@ module FramebufferSignature =
         [
             "Framebuffer with unsupported sample count", Cases.framebufferWithUnsupportedSampleCounts
             "Framebuffer with holes",                    Cases.framebufferWithHoles
+            "Read pixels from attachment views",         Cases.readAttachmentViews
 
             if target <> TestTarget.Vulkan then
                 "Render subset",       Cases.renderToSubset

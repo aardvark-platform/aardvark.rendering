@@ -382,8 +382,8 @@ type Runtime(device : Device) as this =
 
     member x.ReadPixels(src : IFramebuffer, sem : Symbol, offset : V2i, size : V2i) =
         let src = src :?> Framebuffer
-        let att = src.Attachments.[sem].Image :> IBackendTexture
-        x.Download(att, 0, 0, Box2i(offset, offset + size))
+        let view = src.Attachments.[sem]
+        x.Download(view.Image, view.MipLevelRange.Min, view.ArrayRange.Min, Box2i(offset, offset + size))
 
     // Clear
     member x.Clear(fbo : IFramebuffer, values : ClearValues) : unit =
